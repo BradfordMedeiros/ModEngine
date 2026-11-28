@@ -576,7 +576,7 @@ LayerInfo layerInfoForViewport(LayerInfo& layer, ViewportSettings& viewport){
   return newLayer;
 }
 
-int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOverride, glm::mat4* projection, glm::mat4 view, std::vector<PortalInfo> portals, bool textBoundingOnly, ViewportSettings& viewport, bool renderParticles){
+int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOverride, glm::mat4* projection, glm::mat4 view, std::vector<PortalInfo> portals, bool textBoundingOnly, ViewportSettings& viewport, bool renderParticles, bool shadowPass){
   glUseProgram(*shaderProgram);
   int numTriangles = 0;
 
@@ -612,6 +612,9 @@ int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOver
   auto mainOctreeId = getMainOctreeId();
   for (auto& realLayer : world.sandbox.layers){      // @TODO could organize this before to not require pass on each frame
     auto layer = layerInfoForViewport(realLayer, viewport);
+    if (shadowPass && (layer.orthographic || layer.disableViewTransform)){
+      continue;
+    }
 
     std::cout << "layer fov: " << layer.fovRaw << std::endl;
 
@@ -624,6 +627,9 @@ int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOver
     for (auto& data : datum){
       auto& gameobjBuffer = world.sandbox.mainScene.gameobjects.at(data.directIndex);
       GameObject& gameobject = gameobjBuffer.gameobj; 
+      if (shadowPass && gameobjBuffer.lookup.type != OBJ_MESH && gameobjBuffer.lookup.type != OBJ_OCTREE){
+        continue;
+      }
 
       if (gameobject.layerSymbol == layer.symbol || (isTransparencyLayer && mainOctreeId.has_value() &&  mainOctreeId.value() == data.id)) {  // TODO PERF rm this string comparison 
         int32_t id = data.id; 
@@ -634,7 +640,7 @@ int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOver
         }
 
         // This could easily be moved to reduce opengl context switches since the onObject sorts on layers (so just have to pass down).  
-        if (state.depthBufferLayer != layer.depthBufferLayer){
+        if (!shadowPass && state.depthBufferLayer != layer.depthBufferLayer){
           state.depthBufferLayer = layer.depthBufferLayer;
           if(state.depthBufferLayer >= renderingResources.framebuffers.depthTextures.size()){
             modassert(false, std::string("invalid layer index: ") + std::to_string(state.depthBufferLayer) + std::string(" [") + layer.name + std::string("]"));
@@ -699,7 +705,7 @@ int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOver
         if (layer.visible && id != 0){
           //std::cout << "render object: " << getGameObject(world, id).name << std::endl;
           bool shouldDraw = true;
-          if (state.enableFrustumCulling){
+          if (state.enableFrustumCulling && !shadowPass){
             auto aabb = getModAABBModel(id);
             if (aabb.has_value()){
               shouldDraw = passesFrustumCulling(viewFrustum, cullingViewTransform, aabb.value());
@@ -721,14 +727,14 @@ int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOver
               newShader == *renderStages.selection.shader,
               id, 
               world.objectMapping, 
-              state.showDebug ? state.showDebugMask : 0,
+              state.showDebug && !shadowPass ? state.showDebugMask : 0,
               (isPortal && portalTextureInCache &&  !isPerspectivePortal) ? portalIdCache.at(id) : -1,
               state.navmeshTextureId.has_value() ? state.navmeshTextureId.value() : -1,
               modelMatrix,
-              state.drawPoints,
+              state.drawPoints && !shadowPass,
               defaultResources.defaultMeshes,
               textBoundingOnly,
-              state.showBones,
+              state.showBones && !shadowPass,
               finalModelMatrix,
               gameobjBuffer.lookup,
               *waterShader,
@@ -738,7 +744,8 @@ int renderWorld(World& world,  unsigned int* shaderProgram, bool allowShaderOver
               projMat,
               viewMat,
               shader,
-              resolveShader
+              resolveShader,
+              shadowPass
             );
             numTriangles = numTriangles + trianglesDrawn;
           }
@@ -895,7 +902,16 @@ int renderWithProgram(RenderContext& context, RenderStep& renderStep, ViewportSe
     }
     glActiveTexture(GL_TEXTURE0);
 
-    setActiveDepthTexture(renderingResources.framebuffers.fbo, &renderingResources.framebuffers.depthTextures.at(0), renderStep.depthTextureIndex);
+    bool shadowPass = &renderStep == &renderStages.shadowmap;
+    glActiveTexture(GL_TEXTURE0 + 3);
+    glBindTexture(GL_TEXTURE_2D, shadowPass ? 0 : renderingResources.framebuffers.shadowDepthTexture);
+    glActiveTexture(GL_TEXTURE0);
+    if (shadowPass){
+      setActiveDepthTexture(renderingResources.framebuffers.fbo, &renderingResources.framebuffers.shadowDepthTexture, 0);
+    }else{
+      setActiveDepthTexture(renderingResources.framebuffers.fbo, &renderingResources.framebuffers.depthTextures.at(0), renderStep.depthTextureIndex);
+      state.depthBufferLayer = -1;
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, renderStep.fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, renderStep.colorAttachment0, 0);
     if (renderStep.colorAttachment1.has_value()){
@@ -950,7 +966,7 @@ int renderWithProgram(RenderContext& context, RenderStep& renderStep, ViewportSe
     if (renderStep.renderWorld){
       // important - redundant call to glUseProgram
       glm::mat4* projection = context.projection.has_value() ? &context.projection.value() : NULL;
-      auto worldTriangles = renderWorld(world, renderStep.shader, renderStep.allowShaderOverride, projection, context.view, context.portals, renderStep.textBoundingOnly, viewport, renderStep.renderParticles);
+      auto worldTriangles = renderWorld(world, renderStep.shader, renderStep.allowShaderOverride, projection, context.view, context.portals, renderStep.textBoundingOnly, viewport, renderStep.renderParticles, shadowPass);
       triangles += worldTriangles;
     }
 
@@ -985,34 +1001,53 @@ std::unordered_map<objid, unsigned int> renderPortals(RenderContext& context, Tr
   return nextPortalCache;
 }
 
-std::vector<glm::mat4> calcShadowMapViews(std::vector<LightInfo>& lights){
-  std::vector<glm::mat4> lightMatrixs;
+int selectShadowLight(const std::vector<LightInfo>& lights){
+  int selected = -1;
   for (int i = 0; i < lights.size(); i++){
-    auto light = lights.at(i);
-    auto lightView = renderView(light.transform.position, light.transform.rotation);
-    glm::mat4 lightProjection = glm::ortho<float>(-2000, 2000,-2000, 2000, 1.f, 3000);  // need to choose these values better
-    auto lightProjview = lightProjection * lightView;
-    lightMatrixs.push_back(lightProjview);
+    if (lights.at(i).light.disabled) continue;
+    if (selected == -1 ||
+        (lights.at(i).light.type == LIGHT_DIRECTIONAL && lights.at(selected).light.type != LIGHT_DIRECTIONAL) ||
+        ((lights.at(i).light.type == LIGHT_DIRECTIONAL) == (lights.at(selected).light.type == LIGHT_DIRECTIONAL) &&
+         lights.at(i).id < lights.at(selected).id)){
+      selected = i;
+    }
   }
-  return lightMatrixs;
+  return selected;
 }
 
+RenderContext shadowRenderContext(const LightInfo& light, glm::vec3 cameraPosition, const std::vector<PortalInfo>& portals){
+  constexpr float shadowRadius = 100.f;
+  glm::mat4 lightView;
+  glm::mat4 lightProjection;
+  if (light.light.type == LIGHT_DIRECTIONAL){
+    glm::vec3 toLight = glm::normalize(directionFromQuat(light.transform.rotation));
+    glm::vec3 up = glm::abs(glm::dot(toLight, glm::vec3(0.f, 1.f, 0.f))) > 0.99f
+      ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
+    lightView = glm::lookAt(cameraPosition + toLight * shadowRadius, cameraPosition, up);
+    lightProjection = glm::ortho<float>(-shadowRadius, shadowRadius, -shadowRadius, shadowRadius, 0.1f, 400.f);
+  }else if (light.light.type == LIGHT_POINT){
+    glm::vec3 towardCamera = cameraPosition - light.transform.position;
+    float distance = glm::length(towardCamera);
+    glm::vec3 direction = distance > 0.001f ? towardCamera / distance : directionFromQuat(light.transform.rotation);
+    glm::vec3 up = glm::abs(glm::dot(direction, glm::vec3(0.f, 1.f, 0.f))) > 0.99f
+      ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
+    lightView = glm::lookAt(light.transform.position, light.transform.position + direction, up);
 
-void renderShadowMaps(RenderContext& context, std::vector<LightInfo>& lights, ViewportSettings& viewport){
-  for (int i = 0; i < lights.size(); i++){
-    auto light = lights.at(i);
-    auto lightView = renderView(light.transform.position, light.transform.rotation);
-    glm::mat4 lightProjection = glm::ortho<float>(-2000, 2000,-2000, 2000, 1.f, 3000);  // need to choose these values better
-    auto lightProjview = lightProjection * lightView;
-
-    RenderContext lightRenderContext {
-      .view = lightView,
-      .portals = context.portals,
-      .projection = lightProjection,
-    };
-    renderStagesSetShadowmap(renderStages, i);
-    renderWithProgram(lightRenderContext, renderStages.shadowmap, viewport);
+    float aspect = static_cast<float>(glm::max(1, state.resolution.x)) / glm::max(1, state.resolution.y);
+    float halfAngle = distance > shadowRadius ? glm::asin(shadowRadius / distance) : glm::radians(80.f);
+    float verticalHalfAngle = glm::atan(glm::tan(halfAngle) / glm::min(aspect, 1.f));
+    float fov = 2.f * glm::min(verticalHalfAngle, glm::radians(80.f));
+    float nearPlane = glm::max(0.1f, distance * 0.01f);
+    lightProjection = glm::perspective(fov, aspect, nearPlane, glm::max(nearPlane + 1.f, distance + shadowRadius));
+  }else{
+    lightView = renderView(light.transform.position, light.transform.rotation);
+    lightProjection = glm::ortho<float>(-shadowRadius, shadowRadius, -shadowRadius, shadowRadius, 0.1f, 400.f);
   }
+  return RenderContext {
+    .view = lightView,
+    .portals = portals,
+    .projection = lightProjection,
+  };
 }
 
 struct IdAndUv {
@@ -2195,16 +2230,22 @@ int main(int argc, char* argv[]){
       view = renderView(viewTransform.position, viewTransform.rotation);
       std::vector<PortalInfo> portals = getPortalInfo(world);
       assert(portals.size() <= renderingResources.framebuffers.portalTextures.size());
-      std::vector<glm::mat4> lightMatrixs = calcShadowMapViews(lights);
+      int shadowLightIndex = state.enableShadows ? selectShadowLight(lights) : -1;
+      std::optional<RenderContext> shadowContext;
+      std::vector<glm::mat4> lightMatrixs;
+      if (shadowLightIndex >= 0){
+        shadowContext = shadowRenderContext(lights.at(shadowLightIndex), viewTransform.position, portals);
+        lightMatrixs.push_back(shadowContext->projection.value() * shadowContext->view);
+      }
 
       std::cout << "updateDefaultShaderPerFrame: main" << std::endl;
-      updateDefaultShaderPerFrame(*mainShaders.shaderProgram, lights, false, viewTransform.position, lightMatrixs);
+      updateDefaultShaderPerFrame(*mainShaders.shaderProgram, lights, false, viewTransform.position, lightMatrixs, shadowLightIndex);
     
 
       for (auto shader : extraShadersToUpdate){
         if (!shader.isUiShader){
           std::cout << "updateDefaultShaderPerFrame2 extraShadersToUpdate: " << shader.name << std::endl;
-          updateDefaultShaderPerFrame(*shader.shader, lights, false, viewTransform.position, lightMatrixs);
+          updateDefaultShaderPerFrame(*shader.shader, lights, false, viewTransform.position, lightMatrixs, shadowLightIndex);
         }
       }
 
@@ -2243,10 +2284,12 @@ int main(int argc, char* argv[]){
       )
     
       // depth buffer from point of view SMf 1 light source (all eventually, but 1 for now)
-      if (state.enableShadows){
+      if (shadowContext.has_value()){
         PROFILE(
           "RENDERING-SHADOWMAPS",
-          renderShadowMaps(renderContext, lights, viewport);
+          glViewport(0, 0, state.resolution.x, state.resolution.y);
+          renderWithProgram(*shadowContext, renderStages.shadowmap, viewport);
+          glViewport(0, 0, state.currentScreenWidth, state.currentScreenHeight);
         )
       }
 

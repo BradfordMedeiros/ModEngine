@@ -35,6 +35,12 @@ void generateDepthTextures(unsigned int* textures, int numTextures, unsigned int
   }
 }
 
+void resizeShadowDepthTexture(unsigned int texture, unsigned int resolutionX, unsigned int resolutionY){
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, resolutionX, resolutionY, 0,
+               GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+}
+
 void setActiveDepthTexture(unsigned int fbo, unsigned int* textures, int index){
   glBindFramebuffer(GL_FRAMEBUFFER, fbo);  
   unsigned int texture = textures[index];
@@ -74,6 +80,13 @@ Framebuffers generateFramebuffers(int resolutionX, int resolutionY){
 
   generateDepthTextures(&framebuffers.depthTextures.at(0), framebuffers.depthTextures.size(), resolutionX, resolutionY);
   generateDepthTextures(&framebuffers.textureDepthTextures.at(0), 1, resolutionX, resolutionY);
+  glGenTextures(1, &framebuffers.shadowDepthTexture);
+  glBindTexture(GL_TEXTURE_2D, framebuffers.shadowDepthTexture);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  resizeShadowDepthTexture(framebuffers.shadowDepthTexture, resolutionX, resolutionY);
 
   generatePortalTextures(&framebuffers.portalTextures.at(0), framebuffers.portalTextures.size(), resolutionX, resolutionY);
 
@@ -94,5 +107,6 @@ void updateFramebufferWindowSizeChange(Framebuffers& framebuffers, int resolutio
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, resolutionX, resolutionY, 0, GL_RGBA, GL_FLOAT, NULL);
 
   updateDepthTexturesSize(&framebuffers.depthTextures.at(0), framebuffers.depthTextures.size(), resolutionX, resolutionY);
+  resizeShadowDepthTexture(framebuffers.shadowDepthTexture, resolutionX, resolutionY);
   updatePortalTexturesSize(&framebuffers.portalTextures.at(0), framebuffers.portalTextures.size(), resolutionX, resolutionY);
 }

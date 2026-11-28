@@ -71,6 +71,8 @@ uniform bool enableSpecular;
 uniform bool visualizeVoxelLighting;
 
 uniform float shadowIntensity;
+uniform int shadowLightIndex;
+uniform vec2 shadowTexelSize;
 
 uniform vec3 ambientAmount;
 uniform vec3 emissionAmount;
@@ -168,6 +170,7 @@ float calcAttenutation(int lightNumber){
   return attenuation;
 }
 
+#include "./res/shaders/default/algorithms/shadow.glsl"
 #include "./res/shaders/default/algorithms/phong.glsl"
 
 void mainAlgorithm(out vec4 _fragColor, out vec3 _normal, vec2 extraUvOffset, vec2 texCoord){
@@ -189,15 +192,12 @@ void mainAlgorithm(out vec4 _fragColor, out vec3 _normal, vec2 extraUvOffset, ve
       return;
     }
 
-    vec3 shadowCoord = sshadowCoord.xyz * 0.5 + 0.5;
     vec2 offsetTexCoord = vec2(NewTexCoord.x, NewTexCoord.y); 
   
     vec2 adjustedTexCoord = mod(offsetTexCoord * textureTiling, 1) * textureSize + textureOffset;
     adjustedTexCoord = adjustedTexCoord + extraUvOffset;
 
     vec4 diffuseColor = hasDiffuseTexture ? texture(maintexture, adjustedTexCoord) : vec4(1, 1, 1, 1);
-    float closestDepth = texture(lightDepthTexture, shadowCoord.xy).r;
-
     vec4 emissionColor = texture(emissionTexture, adjustedTexCoord);
 
     vec4 texColor = diffuseColor;
@@ -264,11 +264,8 @@ void mainAlgorithm(out vec4 _fragColor, out vec3 _normal, vec2 extraUvOffset, ve
     }
 
 
-    bool inShadow = (shadowCoord.z - 0.00001) > closestDepth;
-    float shadowDelta = (enableShadows && inShadow) ? shadowIntensity : 1.0;
-
     if (enableLighting){
-      _fragColor = (tint *  vec4(color.xyz * shadowDelta, color.w) + vec4(finalEmission.rgb, 0));
+      _fragColor = (tint *  vec4(color.xyz, color.w) + vec4(finalEmission.rgb, 0));
     }else{
       _fragColor = tint * texColor;
     }

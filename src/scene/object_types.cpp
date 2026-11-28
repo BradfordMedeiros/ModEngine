@@ -376,7 +376,8 @@ int renderObject(
   glm::mat4& proj,
   glm::mat4& view,
   const std::string& gameObjectShader,
-  std::function<GLint(const std::string&)> resolveShader
+  std::function<GLint(const std::string&)> resolveShader,
+  bool shadowPass
 ){
 
   shaderSetUniform(shaderProgram, "projview", projview);
@@ -425,6 +426,9 @@ int renderObject(
       int numTriangles = 0;
       for (int x = 0; x < meshObj -> meshesToRender.size(); x++){
         Mesh& meshToRender = meshObj -> meshesToRender.at(x);
+        if (shadowPass && (meshToRender.isSky || meshToRender.isWater)){
+          continue;
+        }
         shaderLogDebug((std::string("draw mesh: ") + meshObj -> meshNames.at(x)).c_str());
         GLint meshShaderProgram = shaderProgram;
         if (!meshToRender.isWater && !meshToRender.isHidden && !isSelectionShader && resolveShader){
@@ -566,7 +570,7 @@ int renderObject(
         octreeTriangles += octreeObj -> meshes.mesh.numTriangles;
       }
 
-      if (isTransparencyLayer){
+      if (isTransparencyLayer && !shadowPass){
         glUseProgram(waterShader); 
         auto cubemap = getTestCubemap();
         MeshUniforms waterUniforms {

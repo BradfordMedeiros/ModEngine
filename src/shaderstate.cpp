@@ -1,5 +1,6 @@
 #include "./shaderstate.h"
 
+#include <algorithm>
 
 float getTotalTimeGame();
 float getTotalTime();
@@ -70,7 +71,7 @@ void initDefaultShader(unsigned int shader){
  		"model", "numlights", "shadowIntensity", "useBoneTransform",
     "hasCubemapTexture", "hasDiffuseTexture", "hasEmissionTexture", "hasNormalTexture", "hasOpacityTexture", "sky", "lightTexture",
     "lights[0]", "lightsangledelta[0]", "lightsatten[0]", "lightscoord[0]", "lightscolor[0]", "lightsdir[0]", "lightsdirmat[0]", "lightsisdir[0]", "lightstexindex[0]", "lightsmaxangle[0]", "voxelindexs2[0]", "voxelcellwidth", "voxelOffset", "defaultVoxelLight",
-    "lightsprojview", "textureOffset", "textureSize", "textureTiling", "cubemapReflection", "tint", "projview", "realtime", "time",
+    "lightsprojview", "shadowLightIndex", "shadowTexelSize", "textureOffset", "textureSize", "textureTiling", "cubemapReflection", "tint", "projview", "realtime", "time",
 
     "encodedid", "textureid", "customTexture", "hasCustomTexture",
     "forceTint", // selection shader only
@@ -78,7 +79,7 @@ void initDefaultShader(unsigned int shader){
     "groupToModel",
   });
 }
-void updateDefaultShaderPerFrame(unsigned int shader, std::vector<LightInfo>& lights, bool isSelection, glm::vec3 cameraPosition, std::vector<glm::mat4>& lightMatrixs){
+void updateDefaultShaderPerFrame(unsigned int shader, std::vector<LightInfo>& lights, bool isSelection, glm::vec3 cameraPosition, std::vector<glm::mat4>& lightMatrixs, int shadowLightIndex){
   std::vector<UniformData> uniformData;
   /*if (projview.has_value()){
     uniformData.push_back(UniformData {
@@ -108,6 +109,9 @@ void updateDefaultShaderPerFrame(unsigned int shader, std::vector<LightInfo>& li
 
 
   if (!isSelection){
+    glProgramUniform1i(shader, glGetUniformLocation(shader, "shadowLightIndex"), shadowLightIndex);
+    glProgramUniform2f(shader, glGetUniformLocation(shader, "shadowTexelSize"),
+                       1.f / std::max(1, state.resolution.x), 1.f / std::max(1, state.resolution.y));
     if (lightMatrixs.size() > 0){
       shaderSetUniform(shader, "lightsprojview", lightMatrixs.at(0)); // TODO we only use one of the light depth textures in the shader right now 
     }
@@ -240,7 +244,7 @@ void updateDefaultShaderPerFrame(unsigned int shader, std::vector<LightInfo>& li
     "emissionAmount", 
     "hasCubemapTexture", "hasDiffuseTexture", "hasEmissionTexture", "hasNormalTexture", "hasOpacityTexture", "sky", 
     "lights[0]", "lightsangledelta[0]", "lightsatten[0]", "lightscoord[0]", "lightscolor[0]", "lightsdir[0]", "lightsdirmat[0]", "lightsisdir[0]", "lightstexindex[0]", "lightsmaxangle[0]", "voxelindexs2[0]", "colors[0]", "voxelcellwidth", "voxelOffset",
-    "lightsprojview", "textureOffset", "textureSize", "textureTiling", "cubemapReflection", "tint", "projview",
+    "lightsprojview", "shadowLightIndex", "shadowTexelSize", "textureOffset", "textureSize", "textureTiling", "cubemapReflection", "tint", "projview",
 
     "maintexture", "textureid", "emissionTexture", "opacityTexture", "lightDepthTexture", "cubemapTexture", "roughnessTexture", "normalTexture", "lightTexture",
     

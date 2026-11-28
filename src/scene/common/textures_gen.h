@@ -19,6 +19,7 @@ struct Framebuffers {
   std::vector<unsigned int> portalTextures = std::vector<unsigned int>(16);
   std::vector<unsigned int> depthTextures = std::vector<unsigned int>(32);
   std::vector<unsigned int> textureDepthTextures = std::vector<unsigned int>(1);
+  unsigned int shadowDepthTexture = 0;
 };
 
 Framebuffers generateFramebuffers(int resolutionX, int resolutionY);
