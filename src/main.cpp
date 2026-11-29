@@ -5,6 +5,8 @@
 // TODO CRITICAL FIX
 
 #include <csignal>
+#include <filesystem>
+#include <fstream>
 #include <cxxopts.hpp>
 
 #include "./main_input.h"
@@ -31,6 +33,12 @@
 #include "./ui/gui.h"
 #include "./resource_validation.h"
 #include "./ui_html/package_report.h"
+#include "./scripting/script_runtime.h"
+#include "./scripting/example_program.h"
+#include "./scripting/c_program.h"
+#include "./cvm/tinycc_compiler.h"
+#include "./cvm/riscv_vm.h"
+#include "./cvm/engine_api_bindings.h"
 
 #ifdef ADDITIONAL_SRC_HEADER
   #include STR(ADDITIONAL_SRC_HEADER)
@@ -1199,6 +1207,13 @@ int main(int argc, char* argv[]){
    ("q,headlessmode", "Hide the window of the game engine", cxxopts::value<bool>()->default_value("false"))
    ("z,layers", "Layers file to specify render layers", cxxopts::value<std::string>() -> default_value("./res/layers.layerinfo"))
    ("test-unit", "Run unit tests", cxxopts::value<bool>()->default_value("false"))
+   ("test-vm", "Run a looping VM print example in the main loop", cxxopts::value<bool>()->default_value("false"))
+   ("vm-program", "Run a compiled C VM program", cxxopts::value<std::string>()->default_value(""))
+   ("vm-memory", "Maximum C guest memory in bytes", cxxopts::value<int>()->default_value("65536"))
+   ("vm-fuel", "Maximum guest instructions per script per frame", cxxopts::value<std::uint64_t>()->default_value("1000"))
+   ("run-c", "Compile and run a C source file in the VM", cxxopts::value<std::string>()->default_value(""))
+   ("compile-c", "Compile a C source file to a VM program", cxxopts::value<std::string>()->default_value(""))
+   ("compile-c-output", "Output path for --compile-c (default: source with .mvm extension)", cxxopts::value<std::string>()->default_value(""))
    ("test-integ", "Run integration tests", cxxopts::value<bool>()->default_value("false"))
    ("test-feature", "Run feature scene", cxxopts::value<std::string>()->default_value(""))
    ("rechunk", "Rechunk the world", cxxopts::value<int>()->default_value("0"))
@@ -1224,6 +1239,20 @@ int main(int argc, char* argv[]){
   ;        
 
   const auto initialResult = cxxoption.parse(argc, argv);
+  const auto cSourcePath = initialResult["compile-c"].as<std::string>();
+  if (!cSourcePath.empty()){
+    auto outputPath = initialResult["compile-c-output"].as<std::string>();
+    if (outputPath.empty()){
+      outputPath = std::filesystem::path(cSourcePath).replace_extension(".mvm").string();
+    }
+    std::string compileError;
+    if (!modengine::cvm::tinycc::compileFile(cSourcePath, outputPath, compileError)){
+      std::cerr << cSourcePath << ": " << compileError << std::endl;
+      return 1;
+    }
+    std::cout << "Compiled VM program: " << outputPath << std::endl;
+    return 0;
+  }
   auto mount = initialResult["mount"].as<std::string>();
   if (mount == ""){
     if (realfiles::fileExists("./game.mod")){
@@ -1241,6 +1270,17 @@ int main(int argc, char* argv[]){
   int newArgc = newArgv.size();
   auto dataPtr = newArgv.data();
   const auto result = cxxoption.parse(newArgc, dataPtr);
+
+  const auto runCPath = result["run-c"].as<std::string>();
+  std::optional<std::string> runCProgram;
+  if (!runCPath.empty()){
+    std::string compileError;
+    runCProgram = modengine::cvm::tinycc::compileSourceFile(runCPath, compileError);
+    if (!runCProgram){
+      std::cerr << "could not compile C program " << runCPath << ": " << compileError << std::endl;
+      return 1;
+    }
+  }
 
   auto levels = result["log"].as<std::vector<std::string>>();
   modlogSetEnabled(levels.size() > 0, static_cast<MODLOG_LEVEL>(result["loglevel"].as<int>()), levels);
@@ -1540,6 +1580,8 @@ int main(int argc, char* argv[]){
     getTemplateValues()
   );
 
+  modengine::scripting::ScriptRuntime scriptRuntime;
+  scriptRuntime.setFuelPerTick(result["vm-fuel"].as<std::uint64_t>());
   CustomApiBindings pluginApi{
     .listSceneId = listSceneId,
     .loadScene = loadScene,
@@ -1755,6 +1797,7 @@ int main(int argc, char* argv[]){
     .playMidiFile = playMidiFile,
     
     .dumpDebugInfo = dumpDebugInfo,
+    .scriptRuntime = &scriptRuntime,
   };
 
 
@@ -1784,6 +1827,62 @@ int main(int argc, char* argv[]){
 
   registerAllBindings(pluginBindings);
   cBindings = getCScriptBindingCallbacks();
+  if (result["test-vm"].as<bool>()){
+    modengine::scripting::createPrintExample(scriptRuntime, std::cout);
+  }
+  const auto startTinyC = [&](std::string program) {
+    try {
+      const auto memoryBytes = result["vm-memory"].as<int>();
+      if (memoryBytes < 4096) {
+        std::cerr << "C VM memory limit must be at least 4096 bytes" << std::endl;
+        return false;
+      }
+      modengine::scripting::VmLimits limits;
+      limits.memoryBytes = static_cast<std::size_t>(memoryBytes);
+      auto vm = std::make_shared<modengine::cvm::RiscvVm>(
+          std::move(program), std::cout, limits);
+      modengine::cvm::bindEngineApi(*vm, pluginApi);
+      scriptRuntime.create(std::move(vm));
+      return true;
+    } catch (const std::exception& error) {
+      std::cerr << "could not start C VM program: " << error.what() << std::endl;
+      return false;
+    }
+  };
+  const auto vmProgramPath = result["vm-program"].as<std::string>();
+  if (!vmProgramPath.empty()){
+    std::ifstream vmFile(vmProgramPath, std::ios::binary);
+    char magic[4] = {};
+    vmFile.read(magic, sizeof(magic));
+    vmFile.clear();
+    vmFile.seekg(0);
+    if (std::string(magic, sizeof(magic)) == "MODV"){
+      std::string vmError;
+      auto program = modengine::scripting::loadCProgram(vmFile, vmError);
+      if (!program){
+        std::cerr << "could not load VM program " << vmProgramPath << ": " << vmError << std::endl;
+        return 1;
+      }
+      modengine::scripting::startCProgram(scriptRuntime, std::move(*program), std::cout);
+    }else{
+      vmFile.seekg(0, std::ios::end);
+      const auto length = vmFile.tellg();
+      if (length <= 0 || length > 16 * 1024 * 1024){
+        std::cerr << "could not load VM program " << vmProgramPath << ": invalid file size" << std::endl;
+        return 1;
+      }
+      vmFile.seekg(0);
+      std::string program(static_cast<std::size_t>(length), '\0');
+      if (!vmFile.read(program.data(), length)){
+        std::cerr << "could not read VM program " << vmProgramPath << std::endl;
+        return 1;
+      }
+      if (!startTinyC(std::move(program))) return 1;
+    }
+  }
+  if (runCProgram){
+    if (!startTinyC(std::move(*runCProgram))) return 1;
+  }
 
   netcode = initNetCode(bootStrapperMode, interface.readFile);
   
@@ -2037,6 +2136,13 @@ int main(int argc, char* argv[]){
     handleMouseEvents();
 
     cBindings.onFrame();
+    for (const auto& scriptTick : scriptRuntime.tick()){
+      if (scriptTick.result == modengine::scripting::RunResult::Faulted){
+        const auto* vm = scriptRuntime.get(scriptTick.id);
+        std::cerr << "script " << scriptTick.id << " faulted: "
+                  << (vm && vm->fault() ? *vm->fault() : "unknown error") << std::endl;
+      }
+    }
 
     onNetCode(netcode, onClientMessage, bootStrapperMode);
     httpServerUpdate();

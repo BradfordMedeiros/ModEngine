@@ -1,0 +1,7 @@
+#ifndef MODENGINE_CVM_EMBEDDED_API_H
+#define MODENGINE_CVM_EMBEDDED_API_H
+
+static const char modengineGuestHeader[] = R"modapi(@MODENGINE_GUEST_HEADER@)modapi";
+static const char modengineGuestDefinitions[] = R"modapi(@MODENGINE_GUEST_DEFINITIONS@)modapi";
+
+#endif

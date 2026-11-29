@@ -1,5 +1,5 @@
 #Project Definition 
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.14)
 project(modengine)
 
 message(STATUS "CMake version: ${CMAKE_VERSION}")
@@ -54,7 +54,10 @@ endif()
 
 if (NOT BUILDTEST)
   file(GLOB_RECURSE source_list "${SRC_DIR}/*.cpp")
+  list(FILTER source_list EXCLUDE REGEX "/cvm/(tinycc_compiler|riscv_vm)\\.cpp$")
   add_executable(${PROJECT_NAME} ${source_list} ${additional_source_list})
+  add_subdirectory(src/cvm)
+  target_link_libraries(${PROJECT_NAME} modengine_tinyc_vm)
 
 else()
   message("Peforming Build Test")
