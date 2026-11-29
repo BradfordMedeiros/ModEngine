@@ -13,6 +13,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace modengine::cvm {
 namespace detail {
@@ -28,6 +29,15 @@ template <typename T, typename = void> struct HasW : std::false_type {};
 template <typename T> struct HasW<T, std::void_t<decltype(T{}.w)>> : std::true_type {};
 template <typename T, typename = void> struct HasHint : std::false_type {};
 template <typename T> struct HasHint<T, std::void_t<decltype(T{}.hint)>> : std::true_type {};
+template <typename T> struct FunctionArguments;
+template <typename R, typename... Args>
+struct FunctionArguments<R (*)(Args...)> { using Types = std::tuple<Args...>; };
+
+enum AttributeType : std::uint32_t {
+#define MOD_ATTR_TYPE(NAME, ID) ATTR_##NAME = ID,
+#include "../../tools/cvm/include/modengine_api.def"
+#undef MOD_ATTR_TYPE
+};
 
 template <typename T>
 using Storage = std::conditional_t<std::is_same_v<Bare<T>, const char*> ||
@@ -215,6 +225,38 @@ std::uint64_t invoke(RiscvVm& vm, Result (*function)(Args...), const RiscvVm::Gu
   return invoke(vm, function, words, std::index_sequence_for<Args...>{});
 }
 
+template <typename Value>
+std::pair<std::string, Value> readAttribute(RiscvVm& vm, std::uint64_t address) {
+  if (!address || address > std::numeric_limits<std::size_t>::max() - 31)
+    throw std::runtime_error("invalid object attribute pointer");
+  std::uint8_t bytes[32];
+  if (!vm.readMemory(static_cast<std::size_t>(address), bytes, sizeof(bytes)))
+    throw std::runtime_error("invalid object attribute pointer");
+  auto field = readString(vm, read64(vm, address));
+  if (field.empty()) throw std::runtime_error("object attribute field is empty");
+  const auto type = read32(vm, address + 8);
+  const auto value = address + 16;
+  switch (type) {
+  case ATTR_STRING:
+    return {std::move(field), Value(std::in_place_index<3>, readString(vm, read64(vm, value)))};
+  case ATTR_FLOAT:
+    return {std::move(field), Value(std::in_place_index<5>, fromFloatBits(read32(vm, value)))};
+  case ATTR_BOOL:
+    return {std::move(field), Value(std::in_place_index<6>, readArgument<bool>(vm, read32(vm, value)))};
+  case ATTR_VEC2:
+    return {std::move(field), Value(std::in_place_index<0>,
+        readArgument<std::variant_alternative_t<0, Value>>(vm, value))};
+  case ATTR_VEC3:
+    return {std::move(field), Value(std::in_place_index<1>,
+        readArgument<std::variant_alternative_t<1, Value>>(vm, value))};
+  case ATTR_VEC4:
+    return {std::move(field), Value(std::in_place_index<2>,
+        readArgument<std::variant_alternative_t<2, Value>>(vm, value))};
+  default:
+    throw std::runtime_error("invalid object attribute type");
+  }
+}
+
 } // namespace detail
 
 // The API object and its engine resources must outlive the VM.
@@ -228,7 +270,7 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
     case 16: case 17: case 18: case 19: case 20: case 21: case 22:
     case 31: case 32: case 33: case 34: case 35: case 39:
     case 40: case 41: case 42: case 43: case 44:
-    case 53: case 54: case 56: case 69:
+    case 53: case 54: case 56: case 69: case 72: case 74:
       if (!api.gameobjExists ||
           !api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[0])))
         throw std::runtime_error("engine API object does not exist");
@@ -255,6 +297,54 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
                    false, std::nullopt, std::nullopt, true, std::nullopt,
                    std::nullopt, std::nullopt, std::nullopt);
       return 0;
+    case 73: {
+      if (!api.makeObjectAttr || !api.listScenes || !api.rootSceneId)
+        throw std::runtime_error("engine API function is unavailable");
+      const auto scene = detail::readArgument<std::int32_t>(guest, arguments[0]);
+      const auto scenes = api.listScenes(std::nullopt);
+      if (scene != api.rootSceneId() && std::find(scenes.begin(), scenes.end(), scene) == scenes.end())
+        throw std::runtime_error("engine API scene does not exist");
+      auto name = detail::readString(guest, arguments[1]);
+      if (name.empty()) throw std::runtime_error("object name is empty");
+      if (arguments[3] > 64) throw std::runtime_error("too many object attributes");
+      using Args = typename detail::FunctionArguments<decltype(api.makeObjectAttr)>::Types;
+      using Attributes = detail::Bare<std::tuple_element_t<2, Args>>;
+      using Submodels = detail::Bare<std::tuple_element_t<3, Args>>;
+      using Value = typename decltype(Attributes{}.attr)::mapped_type;
+      Attributes attributes{};
+      const auto count = static_cast<std::size_t>(arguments[3]);
+      const auto address = arguments[2];
+      if (count && (!address || address > std::numeric_limits<std::size_t>::max() - count * 32))
+        throw std::runtime_error("invalid object attribute pointer");
+      for (std::size_t i = 0; i < count; ++i) {
+        auto attribute = detail::readAttribute<Value>(guest, address + i * 32);
+        if (!attributes.attr.emplace(std::move(attribute)).second)
+          throw std::runtime_error("duplicate object attribute field");
+      }
+      Submodels submodels{};
+      return detail::writeResult(guest, api.makeObjectAttr(scene, std::move(name),
+                                                           attributes, submodels), 0);
+    }
+    case 75: {
+      if (!api.raycastClosestPoint)
+        throw std::runtime_error("engine API function is unavailable");
+      const auto position = detail::readArgument<glm::vec3>(guest, arguments[0]);
+      const auto direction = detail::readArgument<glm::quat>(guest, arguments[1]);
+      const auto maxDistance = detail::readArgument<float>(guest, arguments[2]);
+      const auto mask = detail::readArgument<std::optional<int>>(guest, arguments[3]);
+      return detail::writeResult(guest, api.raycastClosestPoint(position, direction, maxDistance, mask),
+                                 arguments[5]);
+    }
+    case 74: {
+      if (!api.setSingleGameObjectAttr)
+        throw std::runtime_error("engine API function is unavailable");
+      using Args = typename detail::FunctionArguments<decltype(api.setSingleGameObjectAttr)>::Types;
+      using Value = detail::Bare<std::tuple_element_t<2, Args>>;
+      auto attribute = detail::readAttribute<Value>(guest, arguments[1]);
+      api.setSingleGameObjectAttr(detail::readArgument<std::int32_t>(guest, arguments[0]),
+                                  attribute.first.c_str(), std::move(attribute.second));
+      return 0;
+    }
 #define MOD_BIND0(ID, NAME, RET) case ID: return detail::invoke(guest, api.NAME, arguments);
 #define MOD_BIND1(ID, NAME, RET, A) MOD_BIND0(ID, NAME, RET)
 #define MOD_BIND2(ID, NAME, RET, A, B) MOD_BIND0(ID, NAME, RET)

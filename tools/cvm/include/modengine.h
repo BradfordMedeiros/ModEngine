@@ -3,6 +3,7 @@
 
 typedef struct { float x, y; } mod_vec2;
 typedef struct { float x, y, z; } mod_vec3;
+typedef struct { float x, y, z, w; } mod_vec4;
 typedef struct { float x, y, z, w; } mod_quat;
 typedef struct { int present, value; } mod_optional_int;
 typedef struct { int present; unsigned int value; } mod_optional_uint;
@@ -174,5 +175,70 @@ static double mod_api_double_value(unsigned long value) {
 #undef MOD_BIND3
 #undef MOD_BIND4
 #undef MOD_BIND5
+
+enum mod_attribute_type {
+#define MOD_ATTR_TYPE(NAME, ID) MOD_ATTR_##NAME = ID,
+#include "modengine_api.def"
+#undef MOD_ATTR_TYPE
+};
+
+typedef struct {
+  const char *field;
+  unsigned int type;
+  unsigned int reserved;
+  union {
+    const char *string;
+    float number;
+    int boolean;
+    float vector[4];
+  } value;
+} mod_attribute;
+typedef char mod_attribute_layout_check[sizeof(mod_attribute) == 32 ? 1 : -1];
+
+static void mod_attr_string(mod_attribute *attr, const char *field, const char *value) {
+  attr->field = field; attr->type = MOD_ATTR_STRING; attr->value.string = value;
+}
+static void mod_attr_float(mod_attribute *attr, const char *field, float value) {
+  attr->field = field; attr->type = MOD_ATTR_FLOAT; attr->value.number = value;
+}
+static void mod_attr_bool(mod_attribute *attr, const char *field, int value) {
+  attr->field = field; attr->type = MOD_ATTR_BOOL; attr->value.boolean = value != 0;
+}
+static void mod_attr_vec2(mod_attribute *attr, const char *field, const mod_vec2 *value) {
+  attr->field = field; attr->type = MOD_ATTR_VEC2;
+  attr->value.vector[0] = value->x; attr->value.vector[1] = value->y;
+}
+static void mod_attr_vec3(mod_attribute *attr, const char *field, const mod_vec3 *value) {
+  attr->field = field; attr->type = MOD_ATTR_VEC3;
+  attr->value.vector[0] = value->x; attr->value.vector[1] = value->y; attr->value.vector[2] = value->z;
+}
+static void mod_attr_vec4(mod_attribute *attr, const char *field, const mod_vec4 *value) {
+  attr->field = field; attr->type = MOD_ATTR_VEC4;
+  attr->value.vector[0] = value->x; attr->value.vector[1] = value->y;
+  attr->value.vector[2] = value->z; attr->value.vector[3] = value->w;
+}
+
+static mod_optional_int mod_makeObject(int scene, const char *name,
+                                       const mod_attribute *attributes, unsigned int count) {
+  unsigned long args[6] = {MOD_PACK_I32(scene), (unsigned long)name,
+                           (unsigned long)attributes, count};
+  unsigned long word = mod_api_call(73, args);
+  MOD_RETURN_OPT_I32(word);
+}
+static void mod_setObjectAttr(int id, const mod_attribute *attribute) {
+  unsigned long args[6] = {MOD_PACK_I32(id), (unsigned long)attribute};
+  (void)mod_api_call(74, args);
+}
+
+static int mod_raycastClosestPoint(mod_vec3 *mod_result, const mod_vec3 *position,
+                                   const mod_quat *direction, float max_distance,
+                                   const int *mask) {
+  unsigned long args[6] = {
+    MOD_PACK_VEC3(position), MOD_PACK_QUAT(direction),
+    MOD_PACK_FLOAT(max_distance), MOD_PACK_OPT_I32(mask),
+    0, (unsigned long)mod_result
+  };
+  return (int)(mod_api_call(75, args) & 1);
+}
 
 #endif

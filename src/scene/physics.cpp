@@ -481,6 +481,16 @@ bool AllHitsRayResultCallbackCustomFilter::needsCollision(btBroadphaseProxy* pro
   return true;
 }
 
+class ClosestRayResultCallbackCustomFilter : public btCollisionWorld::ClosestRayResultCallback {
+public:
+  std::optional<int> mask;
+  ClosestRayResultCallbackCustomFilter(btVector3 x, btVector3 y, std::optional<int> mask)
+    : btCollisionWorld::ClosestRayResultCallback(x, y), mask(mask) {}
+  bool needsCollision(btBroadphaseProxy* proxy0) const override {
+    return !mask.has_value() || ((mask.value() & proxy0->m_collisionFilterMask) == 0);
+  }
+};
+
 
 std::optional<objid> getIdForRigidBody(std::unordered_map<objid, PhysicsValue>& rigidbodys, const btCollisionObject* obj){
   for (auto &[id, physicsObj] : rigidbodys){
@@ -518,6 +528,16 @@ std::vector<HitObject> raycast(physicsEnv& env, std::unordered_map<objid, Physic
     } 
   } 
   return hitobjects;
+}
+
+std::optional<glm::vec3> raycastClosestPoint(physicsEnv& env, glm::vec3 posFrom, glm::quat direction, float maxDistance, std::optional<int> mask){
+  auto posTo = moveRelative(posFrom, direction, glm::vec3(0.f, 0.f, -1 * maxDistance), false);
+  ClosestRayResultCallbackCustomFilter result(glmToBt(posFrom), glmToBt(posTo), mask);
+  env.dynamicsWorld->rayTest(glmToBt(posFrom), glmToBt(posTo), result);
+  if (!result.hasHit()){
+    return std::nullopt;
+  }
+  return btToGlm(result.m_hitPointWorld);
 }
 
 class ContactResultCallback : public btCollisionWorld::ContactResultCallback

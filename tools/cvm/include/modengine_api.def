@@ -1,3 +1,11 @@
+#ifdef MOD_ATTR_TYPE
+MOD_ATTR_TYPE(STRING, 1)
+MOD_ATTR_TYPE(FLOAT, 2)
+MOD_ATTR_TYPE(BOOL, 3)
+MOD_ATTR_TYPE(VEC2, 4)
+MOD_ATTR_TYPE(VEC3, 5)
+MOD_ATTR_TYPE(VEC4, 6)
+#else
 MOD_BIND0(1, rootSceneId, I32)
 MOD_BIND1(2, listSceneId, I32, I32)
 MOD_BIND1(3, gameobjExists, BOOL, I32)
@@ -69,3 +77,6 @@ MOD_BIND1(68, getTextureSize, VEC2, STRING)
 MOD_BIND3(69, moveCameraTo, VOID, I32, VEC3, OPT_FLOAT)
 /* ID 70 is reserved for mod_alert, which wraps sendNotifyMessage. */
 /* ID 71 is reserved for mod_drawText, a screen-space drawText convenience wrapper. */
+MOD_BIND2(72, renameGameObject, VOID, I32, STRING)
+/* IDs 73 and 74 are reserved for typed object creation and attribute updates. */
+#endif
