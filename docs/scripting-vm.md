@@ -161,7 +161,7 @@ int main(void) {
 ```
 
 See `tools/cvm/examples/engine_api.c`. C function names are `mod_` followed by
-the CScript binding name; the complete currently exposed set is listed in
+the CScript binding name; the directly mapped bindings are listed in
 `tools/cvm/include/modengine_api.def`. Scalar types are `int`, `unsigned int`,
 `float`, `double`, and `int` for boolean. Pass vector and quaternion inputs by
 pointer; vector and quaternion results use an output pointer as the first
@@ -179,12 +179,76 @@ NUL-terminated and may be truncated; capacity is limited to 4096. Use `(0, 0)`
 to query the length. Guest pointers are copied through checked VM memory, not
 passed to the engine.
 
+#### Creating and changing objects
+
+`mod_makeObject(scene, name, attributes, count)` creates an object using the
+existing `makeObjectAttr` engine binding and returns `mod_optional_int`. A
+missing result means the engine declined creation (for example, because the
+name already exists). The scene must be loaded, the name and attribute fields
+must be nonempty, and at most 64 distinct attributes may be supplied. Pass
+`(0, 0)` for an empty list. Submodel-specific attributes are not supported.
+
+Fill `mod_attribute` entries using `mod_attr_string`, `mod_attr_float`,
+`mod_attr_bool`, `mod_attr_vec2`, `mod_attr_vec3`, or `mod_attr_vec4`. Each
+takes an output attribute pointer, a field name, and a value; vectors are passed
+by pointer. `mod_setObjectAttr(id, &attribute)` applies one attribute to an
+existing object. `mod_renameGameObject(id, name)` renames it. Inputs are
+copied during the call; they need only remain valid until the call returns.
+
+For example:
+
+```c
+mod_vec3 position = {0, 2, -3};
+mod_vec4 tint = {1, 0.2f, 0.1f, 1};
+mod_attribute attrs[3];
+mod_attr_string(&attrs[0], "mesh", "./res/models/box/crate.gltf");
+mod_attr_vec3(&attrs[1], "position", &position);
+mod_attr_vec4(&attrs[2], "tint", &tint);
+mod_optional_int object = mod_makeObject(mod_rootSceneId(), "cvm-crate", attrs, 3);
+if (object.present) {
+  mod_attr_float(&attrs[0], "physics_mass", 10.0f);
+  mod_setObjectAttr(object.value, &attrs[0]);
+}
+```
+
+See `tools/cvm/examples/object_creation.c` for a complete program. Common
+fields include `"mesh"` and `"texture"` (strings), `"position"` and `"scale"`
+(vec3), `"tint"` (vec4), `"physics_mass"` (float), and `"physics"` and
+`"physics_type"` (strings such as `"enabled"` and `"dynamic"`). These are
+engine object attributes, not a generic schema: required fields, valid values,
+and supported changes depend on the object type. A wrong type or value can
+trigger a native assertion. `mesh`, `texture`, and similar fields may load
+resources from the filesystem; a `"script"` attribute can activate existing
+engine scripts outside the VM's limits.
+
+Other useful existing functions include `mod_getGameObjectByName`,
+`mod_gameobjExists`, `mod_removeObjectById`, `mod_makeParent`,
+`mod_getGameObjectPos` / `mod_setGameObjectPosition`,
+`mod_getGameObjectRotation` / `mod_setGameObjectRot`,
+`mod_getPhysicsVelocity` / `mod_setPhysicsVelocity`, `mod_applyImpulse`,
+`mod_timeSeconds`, `mod_drawText`, and `mod_raycastClosestPoint`. The raycast
+function takes an origin, direction quaternion, maximum distance, and optional
+collision mask; it returns nonzero and writes the nearest hit point when one is
+found. See the C header for signatures.
+
 `mod_yield()` ends the current scheduler turn and resumes on the next tick.
 It does not permanently suspend the script; the host can still suspend or
 destroy it separately. `mod_alert(message)` queues a string alert through the
 engine's existing notification system. `mod_drawText(text, left, top, size)`
 draws white screen-space text for one frame using normalized coordinates; call
 it again each frame to keep the text visible.
+
+For an example split across C files, run from Afterworld:
+
+```sh
+./run.sh --run-c tools/cvm/examples/debug_overlay/main.c --vm-fuel 10000
+```
+
+`main.c` includes `overlay.c` relative to its own directory. The overlay shows
+the current frame, active camera ID, and camera position in whole units, or
+reports when no camera is available. It runs until the VM is stopped or the
+game exits. This is textual inclusion into one compilation unit, not separate
+compilation and linking.
 
 This is **not the complete CScript API**: bindings needing collections, complex
 structures, callbacks, or other unsupported types are not yet exposed. Direct
@@ -209,6 +273,64 @@ and page limits do not bound native host-call latency, compilation time or
 compiler memory. TinyCC compilation and preprocessing happen in the engine
 process and source files can include files accessible to that process. The
 interpreter and loader have not been independently audited for untrusted code.
+
+### VM versus native benchmark
+
+From the ModEngine directory, build and run the standalone benchmark:
+
+```sh
+cmake -S tests -B build/vm-benchmark -DCMAKE_BUILD_TYPE=Release
+cmake --build build/vm-benchmark --target vm_benchmark
+./build/vm-benchmark/vm_benchmark --iterations 100000 --samples 5 --fuel 100000
+```
+
+By default the benchmark runs four C workloads as native code and as
+TinyCC-generated RISC-V: `mixed` integer/array operations
+(`tests/vm_benchmark_workload.c`), `branches` (`tests/vm_benchmark_branches.c`),
+`memory` (`tests/vm_benchmark_memory.c`), and `floating`
+(`tests/vm_benchmark_floating.c`). Select one with, for example,
+`--workload floating`; use `--workload all` to run all four.
+It checks that their results match, warms up both paths, and reports median
+execution times, VM instruction and run-call counts, and the VM/native ratio.
+TinyCC compilation and VM construction are timed separately and excluded from
+the execution ratio. `--fuel` is the maximum instruction count per VM run call;
+the test executes calls consecutively without waiting for game frames. In the
+engine, each such call normally occupies a separate frame.
+
+Use an optimized build for meaningful comparisons. The native compiler and
+TinyCC use different code generation and optimization, so the ratio combines
+compiler and interpreter differences. These CPU-only workloads make no engine
+API calls and does not measure rendering, host-call cost, scheduler overhead,
+or memory usage; results will vary by hardware and workload.
+
+To compare equivalent Python implementations, use Python 3 and the benchmark
+executable built above:
+
+```sh
+python3 tests/vm_benchmark_python.py --binary build/vm-benchmark/vm_benchmark
+python3 tests/vm_benchmark_python.py --binary build/vm-benchmark/vm_benchmark --workload memory --iterations 100000 --samples 5
+```
+
+From Afterworld, the persistent benchmark build can be used with:
+
+```sh
+python3 ../ModEngine/tests/vm_benchmark_python.py --binary ../ModEngine/build-vm-benchmark/vm_benchmark
+```
+
+The script runs the native/VM benchmark, warms up each Python workload, checks
+the C-like Python results against both C versions, and reports median execution
+times and ratios. Its C-like Python column explicitly wraps integers to match
+C's 32-bit unsigned arithmetic and emulates binary32 rounding with `struct`;
+both add overhead. The ordinary Python column uses unbounded integers or
+binary64 floats and reports its checksum separately, since it may differ.
+The unbounded integer versions can follow different branches and grow rapidly,
+so they run only at 2,000 iterations or fewer; for a complete table try
+`--iterations 2000`. They do not measure equivalent work and are not directly
+comparable to the C versions.
+Interpreter startup, compilation, and VM construction are excluded from the
+execution timings; Python, native C, and TinyCC produce different machine-level
+work. The standalone benchmark also supports `--json` for machine-readable
+results.
 
 Run the standalone TinyCC and runtime tests from the ModEngine directory:
 

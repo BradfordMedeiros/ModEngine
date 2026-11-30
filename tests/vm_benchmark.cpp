@@ -1,0 +1,224 @@
+#include "../src/cvm/riscv_vm.h"
+#include "../src/cvm/tinycc_compiler.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+extern "C" int vm_benchmark_workload(unsigned int iterations);
+extern "C" int vm_benchmark_branches(unsigned int iterations);
+extern "C" int vm_benchmark_memory(unsigned int iterations);
+extern "C" int vm_benchmark_floating(unsigned int iterations);
+
+namespace {
+using Clock = std::chrono::steady_clock;
+using Nanoseconds = std::chrono::nanoseconds;
+
+struct Options {
+  std::string workload = "all";
+  bool json = false;
+  unsigned int iterations = 100000;
+  unsigned int samples = 5;
+  std::uint64_t fuel = 100000;
+};
+
+std::uint64_t parseNumber(const char* text, std::uint64_t maximum) {
+  std::string input(text);
+  if (input.empty() || input.find_first_not_of("0123456789") != std::string::npos)
+    throw std::invalid_argument("expected a positive integer");
+  auto value = std::stoull(input);
+  if (!value || value > maximum) throw std::invalid_argument("value out of range");
+  return value;
+}
+
+Options parseOptions(int argc, char** argv) {
+  Options options;
+  for (int i = 1; i < argc; ++i) {
+    std::string arg = argv[i];
+    if (arg == "--help") {
+      std::cout << "Usage: vm_benchmark [--workload all|mixed|branches|memory|floating] "
+                   "[--iterations N] [--samples N] [--fuel N] [--json]\n"
+                   "Defaults: all workloads, 100000 iterations, 5 samples, "
+                   "100000 instructions per VM run.\n";
+      std::exit(0);
+    }
+    if (arg == "--json") { options.json = true; continue; }
+    if (i + 1 == argc) throw std::invalid_argument("missing value for " + arg);
+    if (arg == "--workload") options.workload = argv[++i];
+    else if (arg == "--iterations") options.iterations = parseNumber(argv[++i], 10000000);
+    else if (arg == "--samples") options.samples = parseNumber(argv[++i], 100);
+    else if (arg == "--fuel") options.fuel = parseNumber(argv[++i], 1000000000);
+    else throw std::invalid_argument("unknown option: " + arg);
+  }
+  return options;
+}
+
+double medianMilliseconds(std::vector<Nanoseconds> samples) {
+  std::sort(samples.begin(), samples.end());
+  const auto middle = samples.size() / 2;
+  double nanoseconds = static_cast<double>(samples[middle].count());
+  if (samples.size() % 2 == 0)
+    nanoseconds = (nanoseconds + samples[middle - 1].count()) / 2.0;
+  return nanoseconds / 1000000.0;
+}
+
+struct VmRun {
+  Nanoseconds startup;
+  Nanoseconds execution;
+  std::uint64_t instructions;
+  std::uint64_t chunks;
+};
+
+struct Workload {
+  const char* name;
+  const char* file;
+  const char* symbol;
+  int (*native)(unsigned int);
+};
+
+const Workload workloads[] = {
+  {"mixed", "vm_benchmark_workload.c", "vm_benchmark_workload", vm_benchmark_workload},
+  {"branches", "vm_benchmark_branches.c", "vm_benchmark_branches", vm_benchmark_branches},
+  {"memory", "vm_benchmark_memory.c", "vm_benchmark_memory", vm_benchmark_memory},
+  {"floating", "vm_benchmark_floating.c", "vm_benchmark_floating", vm_benchmark_floating},
+};
+
+std::string jsonString(const std::string& value) {
+  const char* hex = "0123456789abcdef";
+  std::string result = "\"";
+  for (unsigned char ch : value) {
+    if (ch == '"' || ch == '\\') { result += '\\'; result += static_cast<char>(ch); }
+    else if (ch < 32) {
+      result += "\\u00";
+      result += hex[ch >> 4];
+      result += hex[ch & 15];
+    } else result += static_cast<char>(ch);
+  }
+  return result + '"';
+}
+
+VmRun runVm(const std::string& binary, const Options& options, int expected) {
+  std::ostringstream output;
+  const auto start = Clock::now();
+  modengine::cvm::RiscvVm vm(binary, output);
+  const auto initialized = Clock::now();
+  const std::uint64_t maxInstructions = 1000000ull + 1000ull * options.iterations;
+  std::uint64_t chunks = 0;
+  while (!vm.halted() && !vm.faulted()) {
+    const auto remaining = maxInstructions - vm.instructionsExecuted();
+    if (!remaining) throw std::runtime_error("VM exceeded the benchmark instruction limit");
+    const auto result = vm.run(std::min(options.fuel, remaining));
+    ++chunks;
+    if (result != modengine::scripting::RunResult::OutOfFuel &&
+        result != modengine::scripting::RunResult::Halted &&
+        result != modengine::scripting::RunResult::Faulted)
+      throw std::runtime_error("VM unexpectedly yielded or suspended");
+  }
+  const auto finished = Clock::now();
+  if (vm.faulted()) throw std::runtime_error("VM fault: " + *vm.fault());
+  if (vm.stack().empty() || vm.stack().back() != expected)
+    throw std::runtime_error("native and VM checksums differ");
+  return {initialized - start, finished - initialized, vm.instructionsExecuted(), chunks};
+}
+
+void runBenchmark(const Workload& workload, const Options& options) {
+  const std::string path = std::string(VM_BENCHMARK_SOURCE_DIR) + "/" + workload.file;
+  std::ifstream file(path, std::ios::binary);
+  if (!file) throw std::runtime_error("cannot open benchmark workload source: " + path);
+  const std::string text((std::istreambuf_iterator<char>(file)), {});
+  if (file.bad()) throw std::runtime_error("cannot read benchmark workload source");
+  const std::string source = text + "\nint main(void) { return " + workload.symbol + "(" +
+                             std::to_string(options.iterations) + "u); }\n";
+  std::string error;
+  const auto compileStart = Clock::now();
+  auto binary = modengine::cvm::tinycc::compile(source, error);
+  const auto compileEnd = Clock::now();
+  if (!binary) throw std::runtime_error("TinyCC compilation failed: " + error);
+
+  volatile unsigned int nativeIterations = options.iterations;
+  const int expected = workload.native(nativeIterations);
+  runVm(*binary, options, expected);
+  std::vector<Nanoseconds> nativeTimes, vmTimes, startupTimes;
+  std::uint64_t instructions = 0, chunks = 0;
+  for (unsigned int i = 0; i < options.samples; ++i) {
+    const auto nativeStart = Clock::now();
+    const int nativeResult = workload.native(nativeIterations);
+    const auto nativeEnd = Clock::now();
+    if (nativeResult != expected) throw std::runtime_error("native checksums differ");
+    nativeTimes.push_back(nativeEnd - nativeStart);
+    const auto result = runVm(*binary, options, expected);
+    vmTimes.push_back(result.execution);
+    startupTimes.push_back(result.startup);
+    if (i && (instructions != result.instructions || chunks != result.chunks))
+      throw std::runtime_error("VM execution count changed between samples");
+    instructions = result.instructions;
+    chunks = result.chunks;
+  }
+  const double nativeMs = medianMilliseconds(nativeTimes);
+  const double vmMs = medianMilliseconds(vmTimes);
+  const double compileMs = std::chrono::duration<double, std::milli>(compileEnd - compileStart).count();
+  const double startupMs = medianMilliseconds(startupTimes);
+  if (options.json) {
+    std::cout << std::setprecision(17)
+              << "{\"workload\":" << jsonString(workload.name)
+              << ",\"build\":" << jsonString(VM_BENCHMARK_BUILD_TYPE)
+              << ",\"iterations\":" << options.iterations
+              << ",\"samples\":" << options.samples
+              << ",\"fuel\":" << options.fuel
+              << ",\"checksum\":" << expected
+              << ",\"compile_ms\":" << compileMs
+              << ",\"startup_ms\":" << startupMs
+              << ",\"native_ms\":" << nativeMs
+              << ",\"vm_ms\":" << vmMs
+              << ",\"instructions\":" << instructions
+              << ",\"run_calls\":" << chunks << '}';
+    return;
+  }
+  std::cout << std::fixed << std::setprecision(6)
+            << "Workload: " << workload.name << '\n'
+            << "Build: " << VM_BENCHMARK_BUILD_TYPE << '\n'
+            << "Iterations: " << options.iterations << ", samples: " << options.samples
+            << ", fuel per run: " << options.fuel << '\n'
+            << "Checksum: " << expected << '\n'
+            << "TinyCC compilation: " << compileMs << " ms\n"
+            << "VM startup median: " << startupMs << " ms\n"
+            << "Native execution median: " << nativeMs << " ms\n"
+            << "VM execution median: " << vmMs << " ms\n"
+            << "VM instructions: " << instructions << ", run calls: " << chunks << '\n';
+  if (nativeMs > 0)
+    std::cout << "VM/native execution ratio: " << std::setprecision(3) << vmMs / nativeMs << "x\n";
+  else std::cout << "VM/native ratio unavailable: native timer resolution too low\n";
+}
+}
+
+int main(int argc, char** argv) {
+  try {
+    static_assert(sizeof(unsigned int) == 4, "benchmark requires 32-bit unsigned integers");
+    const Options options = parseOptions(argc, argv);
+    bool found = false;
+    if (options.json) std::cout << '[';
+    for (const auto& workload : workloads) {
+      if (options.workload == "all" || options.workload == workload.name) {
+        if (found) std::cout << (options.json ? "," : "\n");
+        found = true;
+        runBenchmark(workload, options);
+      }
+    }
+    if (!found) throw std::invalid_argument("unknown workload: " + options.workload);
+    if (options.json) std::cout << "]\n";
+  } catch (const std::exception& error) {
+    std::cerr << "vm_benchmark: " << error.what() << '\n';
+    return 1;
+  }
+}
