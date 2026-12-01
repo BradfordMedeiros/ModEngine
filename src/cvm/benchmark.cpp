@@ -1,11 +1,13 @@
-#include "../src/cvm/riscv_vm.h"
-#include "../src/cvm/tinycc_compiler.h"
+#include "benchmark.h"
+#include "riscv_vm.h"
+#include "tinycc_compiler.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -16,14 +18,20 @@
 #include <string>
 #include <vector>
 
-extern "C" int vm_benchmark_workload(unsigned int iterations);
-extern "C" int vm_benchmark_branches(unsigned int iterations);
-extern "C" int vm_benchmark_memory(unsigned int iterations);
-extern "C" int vm_benchmark_floating(unsigned int iterations);
+int vm_benchmark_workload(unsigned int iterations);
+int vm_benchmark_branches(unsigned int iterations);
+int vm_benchmark_memory(unsigned int iterations);
+int vm_benchmark_floating(unsigned int iterations);
 
 namespace {
 using Clock = std::chrono::steady_clock;
 using Nanoseconds = std::chrono::nanoseconds;
+
+#if defined(__OPTIMIZE__)
+constexpr const char* buildType = "optimized";
+#else
+constexpr const char* buildType = "unoptimized";
+#endif
 
 struct Options {
   std::string workload = "all";
@@ -46,8 +54,9 @@ Options parseOptions(int argc, char** argv) {
   Options options;
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
+    if (arg == "--test-cvm") continue;
     if (arg == "--help") {
-      std::cout << "Usage: vm_benchmark [--workload all|mixed|branches|memory|floating] "
+      std::cout << "Usage: modengine --test-cvm [--workload all|mixed|branches|memory|floating] "
                    "[--iterations N] [--samples N] [--fuel N] [--json]\n"
                    "Defaults: all workloads, 100000 iterations, 5 samples, "
                    "100000 instructions per VM run.\n";
@@ -88,11 +97,30 @@ struct Workload {
 };
 
 const Workload workloads[] = {
-  {"mixed", "vm_benchmark_workload.c", "vm_benchmark_workload", vm_benchmark_workload},
-  {"branches", "vm_benchmark_branches.c", "vm_benchmark_branches", vm_benchmark_branches},
-  {"memory", "vm_benchmark_memory.c", "vm_benchmark_memory", vm_benchmark_memory},
-  {"floating", "vm_benchmark_floating.c", "vm_benchmark_floating", vm_benchmark_floating},
+  {"mixed", "workload.cpp", "vm_benchmark_workload", vm_benchmark_workload},
+  {"branches", "branches.cpp", "vm_benchmark_branches", vm_benchmark_branches},
+  {"memory", "memory.cpp", "vm_benchmark_memory", vm_benchmark_memory},
+  {"floating", "floating.cpp", "vm_benchmark_floating", vm_benchmark_floating},
 };
+
+std::filesystem::path workloadPath(const char* file) {
+  const auto sourcePath = std::filesystem::path(__FILE__).parent_path() / "benchmarks" / file;
+  if (std::filesystem::exists(sourcePath)) return sourcePath;
+
+  std::error_code error;
+  const auto executable = std::filesystem::read_symlink("/proc/self/exe", error);
+  for (auto directory : {std::filesystem::current_path(),
+                         error ? std::filesystem::path{} : executable.parent_path()}) {
+    while (!directory.empty()) {
+      const auto candidate = directory / "src" / "cvm" / "benchmarks" / file;
+      if (std::filesystem::exists(candidate)) return candidate;
+      const auto parent = directory.parent_path();
+      if (parent == directory) break;
+      directory = parent;
+    }
+  }
+  return sourcePath;
+}
 
 std::string jsonString(const std::string& value) {
   const char* hex = "0123456789abcdef";
@@ -133,7 +161,7 @@ VmRun runVm(const std::string& binary, const Options& options, int expected) {
 }
 
 void runBenchmark(const Workload& workload, const Options& options) {
-  const std::string path = std::string(VM_BENCHMARK_SOURCE_DIR) + "/" + workload.file;
+  const std::string path = workloadPath(workload.file).string();
   std::ifstream file(path, std::ios::binary);
   if (!file) throw std::runtime_error("cannot open benchmark workload source: " + path);
   const std::string text((std::istreambuf_iterator<char>(file)), {});
@@ -172,7 +200,7 @@ void runBenchmark(const Workload& workload, const Options& options) {
   if (options.json) {
     std::cout << std::setprecision(17)
               << "{\"workload\":" << jsonString(workload.name)
-              << ",\"build\":" << jsonString(VM_BENCHMARK_BUILD_TYPE)
+              << ",\"build\":" << jsonString(buildType)
               << ",\"iterations\":" << options.iterations
               << ",\"samples\":" << options.samples
               << ",\"fuel\":" << options.fuel
@@ -187,7 +215,7 @@ void runBenchmark(const Workload& workload, const Options& options) {
   }
   std::cout << std::fixed << std::setprecision(6)
             << "Workload: " << workload.name << '\n'
-            << "Build: " << VM_BENCHMARK_BUILD_TYPE << '\n'
+            << "Build: " << buildType << '\n'
             << "Iterations: " << options.iterations << ", samples: " << options.samples
             << ", fuel per run: " << options.fuel << '\n'
             << "Checksum: " << expected << '\n'
@@ -202,7 +230,7 @@ void runBenchmark(const Workload& workload, const Options& options) {
 }
 }
 
-int main(int argc, char** argv) {
+int modengine::cvm::runBenchmark(int argc, char** argv) {
   try {
     static_assert(sizeof(unsigned int) == 4, "benchmark requires 32-bit unsigned integers");
     const Options options = parseOptions(argc, argv);
@@ -217,8 +245,9 @@ int main(int argc, char** argv) {
     }
     if (!found) throw std::invalid_argument("unknown workload: " + options.workload);
     if (options.json) std::cout << "]\n";
+    return 0;
   } catch (const std::exception& error) {
-    std::cerr << "vm_benchmark: " << error.what() << '\n';
+    std::cerr << "test-cvm: " << error.what() << '\n';
     return 1;
   }
 }

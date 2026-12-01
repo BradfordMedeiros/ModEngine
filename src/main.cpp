@@ -38,6 +38,7 @@
 #include "./cvm/tinycc_compiler.h"
 #include "./cvm/riscv_vm.h"
 #include "./cvm/engine_api_bindings.h"
+#include "./cvm/benchmark.h"
 
 #ifdef ADDITIONAL_SRC_HEADER
   #include STR(ADDITIONAL_SRC_HEADER)
@@ -1165,19 +1166,14 @@ GLFWmonitor* monitor = NULL;
 const GLFWvidmode* mode = NULL;
 
 int main(int argc, char* argv[]){
-
   auto start = std::chrono::steady_clock::now();
 
   signal(SIGABRT, signalHandler);  
 
   std::string argsString = "";
-  for (int i = 0; i < argc; i++){
-    argsString += std::string(argv[i]) + " ";
-  }
-  modlog("command", argsString);
-
   std::vector<char*> newArgv;
   for (int i = 0; i < argc; i++){
+    argsString += std::string(argv[i]) + " ";
     newArgv.push_back(argv[i]);
   }
 
@@ -1206,6 +1202,12 @@ int main(int argc, char* argv[]){
    ("q,headlessmode", "Hide the window of the game engine", cxxopts::value<bool>()->default_value("false"))
    ("z,layers", "Layers file to specify render layers", cxxopts::value<std::string>() -> default_value("./res/layers.layerinfo"))
    ("test-unit", "Run unit tests", cxxopts::value<bool>()->default_value("false"))
+   ("test-cvm", "Run C VM benchmarks (use --test-cvm --help for options)", cxxopts::value<bool>()->default_value("false"))
+   ("workload", "C VM benchmark workload", cxxopts::value<std::string>())
+   ("iterations", "C VM benchmark iterations", cxxopts::value<std::string>())
+   ("samples", "C VM benchmark samples", cxxopts::value<std::string>())
+   ("fuel", "C VM benchmark fuel per run", cxxopts::value<std::string>())
+   ("json", "Output C VM benchmark results as JSON", cxxopts::value<bool>()->default_value("false"))
    ("vm-program", "Run a compiled C VM program", cxxopts::value<std::string>()->default_value(""))
    ("vm-memory", "Maximum C guest memory in bytes", cxxopts::value<int>()->default_value("65536"))
    ("vm-fuel", "Maximum guest instructions per script per frame", cxxopts::value<std::uint64_t>()->default_value("1000"))
@@ -1237,6 +1239,23 @@ int main(int argc, char* argv[]){
   ;        
 
   const auto initialResult = cxxoption.parse(argc, argv);
+  if (initialResult["test-cvm"].as<bool>()){
+    std::vector<std::string> benchmarkArgs{argv[0], "--test-cvm"};
+    for (const char* option : {"workload", "iterations", "samples", "fuel"}){
+      if (initialResult.count(option)){
+        benchmarkArgs.push_back(std::string("--") + option);
+        benchmarkArgs.push_back(initialResult[option].as<std::string>());
+      }
+    }
+    if (initialResult["json"].as<bool>()) benchmarkArgs.push_back("--json");
+    if (initialResult.count("help")) benchmarkArgs.push_back("--help");
+    std::vector<char*> benchmarkArgv;
+    for (auto& arg : benchmarkArgs) benchmarkArgv.push_back(arg.data());
+    return modengine::cvm::runBenchmark(static_cast<int>(benchmarkArgv.size()), benchmarkArgv.data());
+  }
+
+  modlog("command", argsString);
+
   const auto cSourcePath = initialResult["compile-c"].as<std::string>();
   if (!cSourcePath.empty()){
     auto outputPath = initialResult["compile-c-output"].as<std::string>();
