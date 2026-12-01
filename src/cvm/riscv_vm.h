@@ -1,7 +1,7 @@
 #ifndef MODENGINE_CVM_RISCV_VM_H
 #define MODENGINE_CVM_RISCV_VM_H
 
-#include "../scripting/bytecode_vm.h"
+#include "./scripting/bytecode_vm.h"
 
 #include <array>
 #include <functional>

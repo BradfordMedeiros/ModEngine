@@ -3,7 +3,7 @@
 
 #include "host_binding.h"
 #include "script_runtime.h"
-#include "../cvm/abi.h"
+#include "../abi.h"
 
 #include <istream>
 #include <limits>

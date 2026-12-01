@@ -1,5 +1,6 @@
 extern void modprint(const char *format, ...);
 
+#include <modengine.h>
 
 struct TestType {
    int someValue;
@@ -16,8 +17,9 @@ int main(void) {
 
   modprint("slopc some value is %d", testType.someValue);
 
-  for (int i = 0 ; i < 10; i++){
-    modprint("slopc: i is %d\n", i);
+  while(1){
+    modprint("this is slop\n");
+    mod_yield();
   }
 
   return 0;
