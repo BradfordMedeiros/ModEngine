@@ -1,6 +1,6 @@
-#include "benchmark.h"
-#include "riscv_vm.h"
-#include "tinycc_compiler.h"
+#include "./benchmark.h"
+#include "./riscv_vm.h"
+#include "./tinycc_compiler.h"
 
 #include <algorithm>
 #include <chrono>
@@ -27,11 +27,6 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using Nanoseconds = std::chrono::nanoseconds;
 
-#if defined(__OPTIMIZE__)
-constexpr const char* buildType = "optimized";
-#else
-constexpr const char* buildType = "unoptimized";
-#endif
 
 struct Options {
   std::string workload = "all";
@@ -200,7 +195,6 @@ void runBenchmark(const Workload& workload, const Options& options) {
   if (options.json) {
     std::cout << std::setprecision(17)
               << "{\"workload\":" << jsonString(workload.name)
-              << ",\"build\":" << jsonString(buildType)
               << ",\"iterations\":" << options.iterations
               << ",\"samples\":" << options.samples
               << ",\"fuel\":" << options.fuel
@@ -215,7 +209,6 @@ void runBenchmark(const Workload& workload, const Options& options) {
   }
   std::cout << std::fixed << std::setprecision(6)
             << "Workload: " << workload.name << '\n'
-            << "Build: " << buildType << '\n'
             << "Iterations: " << options.iterations << ", samples: " << options.samples
             << ", fuel per run: " << options.fuel << '\n'
             << "Checksum: " << expected << '\n'
