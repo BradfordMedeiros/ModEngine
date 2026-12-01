@@ -87,3 +87,13 @@ make install
 
 for curl
 sudo apt install libcurl4-openssl-dev
+
+
+### CVM dependencies
+TinyCC and libriscv are vendored in `lib/tinycc` and `lib/libriscv` at:
+
+- TinyCC: `79ba990875c3c316f8cd06672896063e38f40887`
+- libriscv: `1c2860f6108fb7678fee139a71b2067d60a9e1ed`
+
+They are pinned in the repository and do not need to be downloaded during
+configuration or building.

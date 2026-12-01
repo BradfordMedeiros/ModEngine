@@ -6,7 +6,11 @@ bench
 res/scenes/chunks
 res/scenes/editor/editor.rawscene
 res/scenes/editor/dock/*.rawscene
-lib
+lib/*
+!lib/tinycc/
+!lib/tinycc/**
+!lib/libriscv/
+!lib/libriscv/**
 perf/perf.data
 perf/perf.data.old
 perf/.perf.data
