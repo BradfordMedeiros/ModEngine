@@ -1,7 +1,7 @@
 #ifndef MODENGINE_SCRIPT_RUNTIME_H
 #define MODENGINE_SCRIPT_RUNTIME_H
 
-#include "bytecode_vm.h"
+#include "../riscv_vm.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -31,11 +31,7 @@ public:
     return fuelPerTick_;
   }
 
-  ScriptId create(std::vector<Instruction> program, VmLimits limits = {}) {
-    return create(std::make_shared<Vm>(std::move(program), limits));
-  }
-
-  ScriptId create(std::shared_ptr<Vm> vm) {
+  ScriptId create(std::shared_ptr<cvm::RiscvVm> vm) {
     if (!vm) {
       return 0;
     }
@@ -53,18 +49,18 @@ public:
     return true;
   }
 
-  Vm* get(ScriptId id) {
+  cvm::RiscvVm* get(ScriptId id) {
     const auto found = scripts_.find(id);
     return found == scripts_.end() ? nullptr : found->second.get();
   }
 
-  const Vm* get(ScriptId id) const {
+  const cvm::RiscvVm* get(ScriptId id) const {
     const auto found = scripts_.find(id);
     return found == scripts_.end() ? nullptr : found->second.get();
   }
 
   bool suspend(ScriptId id) {
-    Vm* vm = get(id);
+    auto* vm = get(id);
     if (vm == nullptr) {
       return false;
     }
@@ -73,7 +69,7 @@ public:
   }
 
   bool resume(ScriptId id) {
-    Vm* vm = get(id);
+    auto* vm = get(id);
     if (vm == nullptr || vm->halted() || vm->faulted()) {
       return false;
     }
@@ -135,7 +131,7 @@ private:
   }
 
   ScriptId nextId_ = 1;
-  std::unordered_map<ScriptId, std::shared_ptr<Vm>> scripts_;
+  std::unordered_map<ScriptId, std::shared_ptr<cvm::RiscvVm>> scripts_;
   std::deque<ScriptId> ready_;
   bool ticking_ = false;
   std::uint64_t fuelPerTick_ = 1000;

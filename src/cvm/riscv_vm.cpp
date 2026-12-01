@@ -92,6 +92,8 @@ struct RiscvVm::Impl {
   HostContext context;
   Machine machine;
   std::size_t memoryLimit;
+  std::size_t stackLimit;
+  std::vector<std::int32_t> stack;
   std::uint64_t instructions = 0;
   std::optional<std::string> error;
   bool isHalted = false;
@@ -102,14 +104,14 @@ struct RiscvVm::Impl {
       : binary(std::move(program)),
         context{owner, &output, {}},
         machine(std::string_view(binary), optionsFor(limits)),
-        memoryLimit(limits.memoryBytes - limits.memoryBytes % 4096) {
+        memoryLimit(limits.memoryBytes - limits.memoryBytes % 4096),
+        stackLimit(limits.maxStackValues) {
     machine.set_userdata(&context);
   }
 };
 
 RiscvVm::RiscvVm(std::string program, std::ostream& output, scripting::VmLimits limits)
-    : Vm({}, {0, limits.maxStackValues, 0}),
-      impl_(std::make_unique<Impl>(this, std::move(program), output, limits)) {
+    : impl_(std::make_unique<Impl>(this, std::move(program), output, limits)) {
   initializeSyscalls();
 }
 
@@ -117,10 +119,6 @@ RiscvVm::~RiscvVm() = default;
 
 void RiscvVm::setGuestDispatcher(GuestDispatcher dispatcher) {
   impl_->context.dispatcher = std::move(dispatcher);
-}
-
-void RiscvVm::registerHost(std::int32_t, HostFunction) {
-  throw std::logic_error("RISC-V guest host bindings are not implemented");
 }
 
 scripting::RunResult RiscvVm::run(std::uint64_t fuel) {
@@ -178,6 +176,19 @@ bool RiscvVm::faulted() const { return impl_->error.has_value(); }
 bool RiscvVm::suspended() const { return impl_->isSuspended; }
 const std::optional<std::string>& RiscvVm::fault() const { return impl_->error; }
 std::size_t RiscvVm::programCounter() const { return impl_->machine.cpu.pc(); }
+const std::vector<std::int32_t>& RiscvVm::stack() const { return impl_->stack; }
+bool RiscvVm::pushValue(std::int32_t value) {
+  if (!canPushValue()) return false;
+  impl_->stack.push_back(value);
+  return true;
+}
+bool RiscvVm::canPushValue() const { return impl_->stack.size() < impl_->stackLimit; }
+std::optional<std::int32_t> RiscvVm::popValue() {
+  if (impl_->stack.empty()) return std::nullopt;
+  const auto value = impl_->stack.back();
+  impl_->stack.pop_back();
+  return value;
+}
 const std::vector<std::uint8_t>& RiscvVm::memory() const {
   throw std::logic_error("RISC-V guest memory is not contiguous; use readMemory");
 }

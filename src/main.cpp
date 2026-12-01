@@ -34,7 +34,6 @@
 #include "./resource_validation.h"
 #include "./ui_html/package_report.h"
 #include "./cvm/scripting/script_runtime.h"
-#include "./cvm/scripting/c_program.h"
 #include "./cvm/tinycc_compiler.h"
 #include "./cvm/riscv_vm.h"
 #include "./cvm/engine_api_bindings.h"
@@ -1868,33 +1867,19 @@ int main(int argc, char* argv[]){
   const auto vmProgramPath = result["vm-program"].as<std::string>();
   if (!vmProgramPath.empty()){
     std::ifstream vmFile(vmProgramPath, std::ios::binary);
-    char magic[4] = {};
-    vmFile.read(magic, sizeof(magic));
-    vmFile.clear();
-    vmFile.seekg(0);
-    if (std::string(magic, sizeof(magic)) == "MODV"){
-      std::string vmError;
-      auto program = modengine::scripting::loadCProgram(vmFile, vmError);
-      if (!program){
-        std::cerr << "could not load VM program " << vmProgramPath << ": " << vmError << std::endl;
-        return 1;
-      }
-      modengine::scripting::startCProgram(scriptRuntime, std::move(*program), std::cout);
-    }else{
-      vmFile.seekg(0, std::ios::end);
-      const auto length = vmFile.tellg();
-      if (length <= 0 || length > 16 * 1024 * 1024){
-        std::cerr << "could not load VM program " << vmProgramPath << ": invalid file size" << std::endl;
-        return 1;
-      }
-      vmFile.seekg(0);
-      std::string program(static_cast<std::size_t>(length), '\0');
-      if (!vmFile.read(program.data(), length)){
-        std::cerr << "could not read VM program " << vmProgramPath << std::endl;
-        return 1;
-      }
-      if (!startTinyC(std::move(program))) return 1;
+    vmFile.seekg(0, std::ios::end);
+    const auto length = vmFile.tellg();
+    if (length <= 0 || length > 16 * 1024 * 1024){
+      std::cerr << "could not load VM program " << vmProgramPath << ": invalid file size" << std::endl;
+      return 1;
     }
+    vmFile.seekg(0);
+    std::string program(static_cast<std::size_t>(length), '\0');
+    if (!vmFile.read(program.data(), length)){
+      std::cerr << "could not read VM program " << vmProgramPath << std::endl;
+      return 1;
+    }
+    if (!startTinyC(std::move(program))) return 1;
   }
   if (runCProgram){
     if (!startTinyC(std::move(*runCProgram))) return 1;

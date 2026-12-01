@@ -1,39 +1,56 @@
 #ifndef MODENGINE_CVM_RISCV_VM_H
 #define MODENGINE_CVM_RISCV_VM_H
 
-#include "./scripting/bytecode_vm.h"
-
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <string>
+#include <vector>
+
+namespace modengine::scripting {
+
+enum class RunResult { OutOfFuel, Suspended, Yielded, Halted, Faulted };
+
+struct VmLimits {
+  std::size_t memoryBytes = 64 * 1024;
+  std::size_t maxStackValues = 1024;
+  std::size_t maxLocalValues = 1024;
+};
+
+} // namespace modengine::scripting
 
 namespace modengine::cvm {
 
-class RiscvVm final : public scripting::Vm {
+class RiscvVm final {
 public:
   using GuestArguments = std::array<std::uint64_t, 6>;
   using GuestDispatcher = std::function<std::uint64_t(RiscvVm&, std::uint32_t, const GuestArguments&)>;
 
   RiscvVm(std::string program, std::ostream& output, scripting::VmLimits limits = {});
-  ~RiscvVm() override;
+  ~RiscvVm();
 
   void setGuestDispatcher(GuestDispatcher dispatcher);
-  void registerHost(std::int32_t id, HostFunction function) override;
-  scripting::RunResult run(std::uint64_t fuel) override;
-  void requestSuspend() override;
-  void resume() override;
-  bool halted() const override;
-  bool faulted() const override;
-  bool suspended() const override;
-  const std::optional<std::string>& fault() const override;
-  std::size_t programCounter() const override;
-  const std::vector<std::uint8_t>& memory() const override;
-  std::size_t memorySize() const override;
-  bool readMemory(std::size_t address, std::uint8_t* destination, std::size_t size) const override;
-  bool writeMemory(std::size_t address, const std::uint8_t* source, std::size_t size) override;
-  std::uint64_t instructionsExecuted() const override;
+  scripting::RunResult run(std::uint64_t fuel);
+  void requestSuspend();
+  void resume();
+  bool halted() const;
+  bool faulted() const;
+  bool suspended() const;
+  const std::optional<std::string>& fault() const;
+  std::size_t programCounter() const;
+  const std::vector<std::int32_t>& stack() const;
+  bool pushValue(std::int32_t value);
+  bool canPushValue() const;
+  std::optional<std::int32_t> popValue();
+  const std::vector<std::uint8_t>& memory() const;
+  std::size_t memorySize() const;
+  bool readMemory(std::size_t address, std::uint8_t* destination, std::size_t size) const;
+  bool writeMemory(std::size_t address, const std::uint8_t* source, std::size_t size);
+  std::uint64_t instructionsExecuted() const;
 
 private:
   struct Impl;
