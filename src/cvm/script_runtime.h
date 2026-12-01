@@ -1,7 +1,7 @@
 #ifndef MODENGINE_SCRIPT_RUNTIME_H
 #define MODENGINE_SCRIPT_RUNTIME_H
 
-#include "../riscv_vm.h"
+#include "./riscv_vm.h"
 
 #include <algorithm>
 #include <cstdint>

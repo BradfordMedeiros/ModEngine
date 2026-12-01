@@ -4,59 +4,14 @@ The engine advances `api.scriptRuntime` once per frame after existing
 `onFrame` callbacks. Scripts are created by C++ bindings and remain in the
 runtime until `destroy(id)` is called. No scripts run automatically.
 
-For an opt-in example, rebuild the engine and run `./run.sh --test-vm` from
-Afterworld. The main loop runs a tiny bytecode program that repeatedly prints
-`Hello from the ModEngine VM!`, yielding between iterations so it prints at
-most once per frame. Its program and print host call are in
-`src/scripting/example_program.h`.
-
-```cpp
-#include "scripting/script_runtime.h"
-#include "scripting/host_binding.h"
-
-using namespace modengine::scripting;
-auto& scripts = *api.scriptRuntime;
-scripts.setFuelPerTick(1000);  // Per script, per frame; default 1000.
-auto id = scripts.create({
-  {Opcode::PushI32, 2}, {Opcode::PushI32, 3},
-  {Opcode::CallHost, 1}, {Opcode::Halt},
-});
-bindHostFunction<std::int32_t, std::int32_t, std::int32_t>(
-    *scripts.get(id), 1,
-    [](std::int32_t a, std::int32_t b) { return a + b; });
-```
-
-For real engine API examples, include `scripting/example_engine_bindings.h`
-and call `bindExampleEngineApi(*scripts.get(id), api)` before the script runs.
-These bindings are opt-in and capture `api` by reference, so it must outlive
-the VM. `ExampleHostCall` defines their numeric IDs:
-
-| Call | Stack arguments (push left-to-right) | Result |
-| --- | --- | --- |
-| `RootSceneId` | none | scene ID |
-| `ObjectExists` | object ID | boolean |
-| `FindObject` | name address, byte length, scene ID | found boolean, object ID (zero if absent) |
-| `ObjectPosition` | object ID, world-space boolean, destination address | writes x, y, z as three little-endian IEEE 754 float32 values |
-
-Names are byte strings in VM memory (maximum 4096 bytes). IDs are 32-bit engine
-handles, not pointers. The position call faults on invalid IDs or memory
-ranges. Callers must reserve 12 bytes for the result.
-
-Host arguments are pushed left-to-right, and results are pushed onto the stack.
-The typed helper supports `int32_t`, `bool`, and `void` results. Complex types
-need explicit encoding in VM memory or host-managed handles. For asynchronous
-calls, use `Vm::registerHost`: return `HostResult::Yield`, complete the
-operation outside the VM, then call `scripts.resume(id)`.
-
 `suspend(id)` stops at the next instruction boundary; `resume(id)` schedules
-execution again. The `Yield` opcode resumes automatically on the next frame.
-Inspect `get(id)` for the program counter, stack, memory, and fault message.
+execution again. `mod_yield()` resumes automatically on the next frame.
+Inspect `get(id)` for the program counter, exit result, and fault message.
 VM and runtime APIs must be called on the engine thread.
 
-Fuel limits bytecode execution per script, not total frame time. Host calls are
-atomic native code and cannot be interrupted by fuel; keep them bounded. VM
-memory and stack limits are per instance, but do not include bytecode, host
-allocations, locals, or runtime overhead. This prototype is not a security sandbox.
+Fuel limits guest execution per script, not total frame time. Host calls are
+atomic native code and cannot be interrupted by fuel; keep them bounded.
+This prototype is not a security sandbox.
 
 ## TinyCC C programs
 
@@ -93,7 +48,7 @@ The example prints `0`, `1`, and `2`. Programs execute in the existing
 per-frame scheduler, so loops are suspended when their fuel is exhausted.
 
 `--compile-c` now emits a RISC-V ELF file (still named `.mvm` by default).
-`--vm-program` also accepts old `MODVM1` programs. The guest uses TinyCC's
+`--vm-program` accepts RISC-V ELF programs, not old `MODVM1` bytecode. The guest uses TinyCC's
 64-bit RISC-V C ABI; pointers, arrays, structs, globals, function pointers and
 functions including recursion work. This is freestanding C, not a complete C
 library or C++ implementation. Programs must define `int main(void)`. The
@@ -118,8 +73,7 @@ separate enforced stack limit. A smaller budget can prevent a program from loadi
 The existing `ScriptRuntime` API can create a `cvm::RiscvVm` with `VmLimits`,
 then suspend, resume, inspect and destroy it using its script ID. Its
 `readMemory`/`writeMemory` take guest virtual addresses; `memory()` is not
-available because RISC-V memory is not contiguous. Existing stack-bytecode host
-bindings cannot yet be registered for RISC-V guests. The C engine API below and
+available because RISC-V memory is not contiguous. The C engine API below and
 print imports are available; no Linux syscall interface is installed.
 
 ```cpp
@@ -162,7 +116,7 @@ int main(void) {
 
 See `tools/cvm/examples/engine_api.c`. C function names are `mod_` followed by
 the CScript binding name; the directly mapped bindings are listed in
-`tools/cvm/include/modengine_api.def`. Scalar types are `int`, `unsigned int`,
+`src/cvm/include/modengine_api.def`. Scalar types are `int`, `unsigned int`,
 `float`, `double`, and `int` for boolean. Pass vector and quaternion inputs by
 pointer; vector and quaternion results use an output pointer as the first
 argument. Quaternion component order is `x, y, z, w`. Optional scalar inputs
@@ -276,20 +230,20 @@ interpreter and loader have not been independently audited for untrusted code.
 
 ### VM versus native benchmark
 
-From the ModEngine directory, build and run the standalone benchmark:
+Build ModEngine in release mode, then run its benchmark from the ModEngine directory:
 
 ```sh
-cmake -S tests -B build/vm-benchmark -DCMAKE_BUILD_TYPE=Release
-cmake --build build/vm-benchmark --target vm_benchmark
-./build/vm-benchmark/vm_benchmark --iterations 100000 --samples 5 --fuel 100000
+./build/modengine --test-cvm --iterations 100000 --samples 5 --fuel 100000
 ```
 
 By default the benchmark runs four C workloads as native code and as
 TinyCC-generated RISC-V: `mixed` integer/array operations
-(`tests/vm_benchmark_workload.c`), `branches` (`tests/vm_benchmark_branches.c`),
-`memory` (`tests/vm_benchmark_memory.c`), and `floating`
-(`tests/vm_benchmark_floating.c`). Select one with, for example,
+(`src/cvm/benchmarks/workload.cpp`), `branches` (`src/cvm/benchmarks/branches.cpp`),
+`memory` (`src/cvm/benchmarks/memory.cpp`), and `floating`
+(`src/cvm/benchmarks/floating.cpp`). These source files must remain at their
+build-time locations so TinyCC can compile them at runtime. Select one with, for example,
 `--workload floating`; use `--workload all` to run all four.
+Other engine options such as `-x` are accepted but ignored in benchmark mode.
 It checks that their results match, warms up both paths, and reports median
 execution times, VM instruction and run-call counts, and the VM/native ratio.
 TinyCC compilation and VM construction are timed separately and excluded from
@@ -307,14 +261,14 @@ To compare equivalent Python implementations, use Python 3 and the benchmark
 executable built above:
 
 ```sh
-python3 tests/vm_benchmark_python.py --binary build/vm-benchmark/vm_benchmark
-python3 tests/vm_benchmark_python.py --binary build/vm-benchmark/vm_benchmark --workload memory --iterations 100000 --samples 5
+python3 tests/vm_benchmark_python.py --binary build/modengine
+python3 tests/vm_benchmark_python.py --binary build/modengine --workload memory --iterations 100000 --samples 5
 ```
 
-From Afterworld, the persistent benchmark build can be used with:
+From Afterworld, the ModEngine build can be used with:
 
 ```sh
-python3 ../ModEngine/tests/vm_benchmark_python.py --binary ../ModEngine/build-vm-benchmark/vm_benchmark
+python3 ../ModEngine/tests/vm_benchmark_python.py --binary ../ModEngine/build/modengine
 ```
 
 The script runs the native/VM benchmark, warms up each Python workload, checks
@@ -329,15 +283,12 @@ so they run only at 2,000 iterations or fewer; for a complete table try
 comparable to the C versions.
 Interpreter startup, compilation, and VM construction are excluded from the
 execution timings; Python, native C, and TinyCC produce different machine-level
-work. The standalone benchmark also supports `--json` for machine-readable
+work. The benchmark also supports `--json` for machine-readable
 results.
 
-Run the standalone TinyCC and runtime tests from the ModEngine directory:
+Run the RISC-V runtime regression test from the ModEngine directory:
 
 ```sh
-cmake -S tests -B build/vm-tests -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/vm-tests
-ctest --test-dir build/vm-tests --output-on-failure
-c++ -std=c++17 -Wall -Wextra -pedantic tests/scripting_runtime_test.cpp -o /tmp/scripting_runtime_test
-/tmp/scripting_runtime_test
+cmake --build build --target riscv_runtime_test
+./build/riscv_runtime_test
 ```

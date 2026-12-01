@@ -1,6 +1,6 @@
 #include "./benchmark.h"
-#include "./riscv_vm.h"
-#include "./tinycc_compiler.h"
+#include "../riscv_vm.h"
+#include "../tinycc_compiler.h"
 
 #include <algorithm>
 #include <chrono>

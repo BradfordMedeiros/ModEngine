@@ -35,7 +35,7 @@ struct FunctionArguments<R (*)(Args...)> { using Types = std::tuple<Args...>; };
 
 enum AttributeType : std::uint32_t {
 #define MOD_ATTR_TYPE(NAME, ID) ATTR_##NAME = ID,
-#include "../../tools/cvm/include/modengine_api.def"
+#include "include/modengine_api.def"
 #undef MOD_ATTR_TYPE
 };
 
@@ -351,7 +351,7 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
 #define MOD_BIND3(ID, NAME, RET, A, B, C) MOD_BIND0(ID, NAME, RET)
 #define MOD_BIND4(ID, NAME, RET, A, B, C, D) MOD_BIND0(ID, NAME, RET)
 #define MOD_BIND5(ID, NAME, RET, A, B, C, D, E) MOD_BIND0(ID, NAME, RET)
-#include "../../tools/cvm/include/modengine_api.def"
+#include "include/modengine_api.def"
 #undef MOD_BIND0
 #undef MOD_BIND1
 #undef MOD_BIND2

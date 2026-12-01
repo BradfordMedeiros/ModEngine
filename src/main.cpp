@@ -33,11 +33,11 @@
 #include "./ui/gui.h"
 #include "./resource_validation.h"
 #include "./ui_html/package_report.h"
-#include "./cvm/scripting/script_runtime.h"
+#include "./cvm/script_runtime.h"
 #include "./cvm/tinycc_compiler.h"
 #include "./cvm/riscv_vm.h"
 #include "./cvm/engine_api_bindings.h"
-#include "./cvm/benchmark.h"
+#include "./cvm/benchmarks/benchmark.h"
 
 #ifdef ADDITIONAL_SRC_HEADER
   #include STR(ADDITIONAL_SRC_HEADER)
