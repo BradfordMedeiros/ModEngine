@@ -34,7 +34,6 @@
 #include "./resource_validation.h"
 #include "./ui_html/package_report.h"
 #include "./cvm/scripting/script_runtime.h"
-#include "./cvm/scripting/example_program.h"
 #include "./cvm/scripting/c_program.h"
 #include "./cvm/tinycc_compiler.h"
 #include "./cvm/riscv_vm.h"
@@ -1207,7 +1206,6 @@ int main(int argc, char* argv[]){
    ("q,headlessmode", "Hide the window of the game engine", cxxopts::value<bool>()->default_value("false"))
    ("z,layers", "Layers file to specify render layers", cxxopts::value<std::string>() -> default_value("./res/layers.layerinfo"))
    ("test-unit", "Run unit tests", cxxopts::value<bool>()->default_value("false"))
-   ("test-vm", "Run a looping VM print example in the main loop", cxxopts::value<bool>()->default_value("false"))
    ("vm-program", "Run a compiled C VM program", cxxopts::value<std::string>()->default_value(""))
    ("vm-memory", "Maximum C guest memory in bytes", cxxopts::value<int>()->default_value("65536"))
    ("vm-fuel", "Maximum guest instructions per script per frame", cxxopts::value<std::uint64_t>()->default_value("1000"))
@@ -1828,9 +1826,7 @@ int main(int argc, char* argv[]){
 
   registerAllBindings(pluginBindings);
   cBindings = getCScriptBindingCallbacks();
-  if (result["test-vm"].as<bool>()){
-    modengine::scripting::createPrintExample(scriptRuntime, std::cout);
-  }
+  
   const auto startTinyC = [&](std::string program) {
     try {
       const auto memoryBytes = result["vm-memory"].as<int>();
