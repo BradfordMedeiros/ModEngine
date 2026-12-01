@@ -3,7 +3,6 @@
 
 #include "host_binding.h"
 #include "script_runtime.h"
-#include "../abi.h"
 
 #include <istream>
 #include <limits>
@@ -12,6 +11,16 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+namespace modengine::cvm {
+
+constexpr std::int32_t printIntegerLine = 1;
+constexpr std::int32_t printCharacter = 2;
+constexpr std::int32_t printInteger = 3;
+constexpr std::int32_t flushOutput = 4;
+
+} // namespace modengine::cvm
+
 
 namespace modengine::scripting {
 
