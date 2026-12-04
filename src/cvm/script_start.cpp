@@ -13,9 +13,7 @@
 namespace modengine::cvm {
 namespace {
 
-bool startProgram(scripting::ScriptRuntime& runtime, CustomApiBindings& api,
-                  std::string program, int memoryBytes, std::ostream& output,
-                  std::string& error) {
+bool startProgram(scripting::ScriptRuntime& runtime, CustomApiBindings& api, std::string program, int memoryBytes, std::ostream& output, std::string& error) {
   try {
     if (memoryBytes < 4096) {
       error = "C VM memory limit must be at least 4096 bytes";
@@ -37,8 +35,9 @@ bool startProgram(scripting::ScriptRuntime& runtime, CustomApiBindings& api,
 }
 
 bool startScripts(scripting::ScriptRuntime& runtime, CustomApiBindings& api,
-                  const std::string& programPath, std::optional<std::string> compiledProgram,
-                  int memoryBytes, std::ostream& output, std::string& error) {
+  const std::string& programPath, std::optional<std::string> compiledProgram,
+  int memoryBytes, std::ostream& output, std::string& error) {
+  
   error.clear();
   if (!programPath.empty()) {
     std::ifstream vmFile(programPath, std::ios::binary);

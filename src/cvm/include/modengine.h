@@ -10,7 +10,6 @@ typedef struct { int present; unsigned int value; } mod_optional_uint;
 typedef struct { int present; float value; } mod_optional_float;
 
 void modprint(const char *format, ...);
-void engine_print_i32(int value);
 
 static unsigned long mod_api_call(unsigned long id, const unsigned long *args) {
   unsigned long result;

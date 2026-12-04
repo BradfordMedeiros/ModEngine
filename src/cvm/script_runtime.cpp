@@ -75,8 +75,7 @@ std::vector<ScriptTick> tick(ScriptRuntime& runtime) {
       results.push_back(ScriptTick{id, result, vm->instructions - before});
 
       const auto remaining = runtime.scripts.find(id);
-      if (remaining != runtime.scripts.end() && remaining->second && !vm->isSuspended &&
-          (result == RunResult::OutOfFuel || result == RunResult::Yielded)) {
+      if (remaining != runtime.scripts.end() && remaining->second && !vm->isSuspended && (result == RunResult::OutOfFuel || result == RunResult::Yielded)) {
         if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
           runtime.ready.push_back(id);
         }
@@ -88,9 +87,7 @@ std::vector<ScriptTick> tick(ScriptRuntime& runtime) {
     for (const auto& scriptTick : results) {
       if (scriptTick.result == RunResult::Faulted) {
         const auto found = runtime.scripts.find(scriptTick.id);
-        std::cerr << "script " << scriptTick.id << " faulted: "
-                  << (found != runtime.scripts.end() && found->second && found->second->error
-                          ? *found->second->error : "unknown error") << std::endl;
+        std::cerr << "script " << scriptTick.id << " faulted: " << (found != runtime.scripts.end() && found->second && found->second->error ? *found->second->error : "unknown error") << std::endl;
       }
     }
     return results;

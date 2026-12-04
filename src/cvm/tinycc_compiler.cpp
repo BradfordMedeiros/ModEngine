@@ -61,7 +61,6 @@ static void put_integer(int value) {
   do { digits[n++] = '0' + magnitude % 10; magnitude /= 10; } while (magnitude);
   while (n) put_character(digits[--n]);
 }
-void engine_print_i32(int value) { put_integer(value); put_character('\n'); flush_output(); }
 void modprint(const char *format, ...) {
   va_list args;
   __builtin_va_start(args, format);
@@ -120,8 +119,7 @@ struct TemporaryDirectory {
   }
 };
 
-std::optional<std::string> compileInput(const std::string& input, bool file,
-                                        std::string& error) {
+std::optional<std::string> compileInput(const std::string& input, bool file, std::string& error){
   static std::mutex compilerMutex;
   std::lock_guard<std::mutex> lock(compilerMutex);
   error.clear();
@@ -148,12 +146,24 @@ std::optional<std::string> compileInput(const std::string& input, bool file,
     return std::nullopt;
   }
   tcc_set_error_func(state.get(), &error, onError);
-  if (tcc_set_options(state.get(), "-static -nostdlib -nostdinc -Wl,-e,_start") < 0 ||
-      tcc_set_output_type(state.get(), TCC_OUTPUT_EXE) < 0 ||
-      tcc_add_include_path(state.get(), directory.path.c_str()) < 0 ||
-      tcc_compile_string(state.get(), runtime) < 0 ||
-      (file ? tcc_add_file(state.get(), input.c_str())
-            : tcc_compile_string(state.get(), input.c_str())) < 0) {
+  int compileStatus = tcc_set_options(state.get(), "-static -nostdlib -nostdinc -Wl,-e,_start");
+  if (compileStatus >= 0) {
+    compileStatus = tcc_set_output_type(state.get(), TCC_OUTPUT_EXE);
+  }
+  if (compileStatus >= 0) {
+    compileStatus = tcc_add_include_path(state.get(), directory.path.c_str());
+  }
+  if (compileStatus >= 0) {
+    compileStatus = tcc_compile_string(state.get(), runtime);
+  }
+  if (compileStatus >= 0) {
+    if (file) {
+      compileStatus = tcc_add_file(state.get(), input.c_str());
+    } else {
+      compileStatus = tcc_compile_string(state.get(), input.c_str());
+    }
+  }
+  if (compileStatus < 0) {
     if (error.empty()) {
       error = "TinyCC compilation failed";
     }
