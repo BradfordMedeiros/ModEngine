@@ -1,7 +1,6 @@
 #Project Definition 
 cmake_minimum_required(VERSION 3.14)
 project(modengine)
-option(MODENGINE_BUILD_APP "Build the ModEngine application" ON)
 
 message(STATUS "CMake version: ${CMAKE_VERSION}")
 message(STATUS "C++ Compiler: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
@@ -29,7 +28,6 @@ endif()
 
 
 # Application
-if (MODENGINE_BUILD_APP)
 #Source files
 set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set(LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib")
@@ -56,8 +54,8 @@ endif()
 
 
 if (NOT BUILDTEST)
-  file(GLOB_RECURSE source_list "${SRC_DIR}/*.cpp")
-  list(FILTER source_list EXCLUDE REGEX "/cvm/(tinycc_compiler|riscv_vm)\\.cpp$")
+  file(GLOB_RECURSE source_list CONFIGURE_DEPENDS "${SRC_DIR}/*.cpp")
+  list(FILTER source_list EXCLUDE REGEX "/cvm/(tinycc_compiler|riscv_vm|script_runtime)\\.cpp$")
   add_executable(${PROJECT_NAME} ${source_list} ${additional_source_list})
 
 else()
@@ -343,7 +341,6 @@ target_include_directories(imgui PUBLIC
 target_link_libraries(imgui PUBLIC glfw)
 
 target_link_libraries(${PROJECT_NAME} imgui)
-endif()
 
 # CVM
 set(MODENGINE_TINYCC_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/tinycc")
@@ -359,14 +356,14 @@ add_subdirectory("${MODENGINE_LIBRISCV_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/librisc
 
 set(MODENGINE_CVM_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/cvm")
 file(MAKE_DIRECTORY "${MODENGINE_CVM_BINARY_DIR}")
-configure_file(src/cvm/tinycc_config.h.in "${MODENGINE_CVM_BINARY_DIR}/config.h" COPYONLY)
+configure_file(src/cvm/config/tinycc_config.h.in "${MODENGINE_CVM_BINARY_DIR}/config.h" COPYONLY)
 set(MODENGINE_GUEST_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/cvm/include")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${MODENGINE_GUEST_INCLUDE_DIR}/modengine.h"
   "${MODENGINE_GUEST_INCLUDE_DIR}/modengine_api.def")
 file(READ "${MODENGINE_GUEST_INCLUDE_DIR}/modengine.h" MODENGINE_GUEST_HEADER)
 file(READ "${MODENGINE_GUEST_INCLUDE_DIR}/modengine_api.def" MODENGINE_GUEST_DEFINITIONS)
-configure_file(src/cvm/embedded_api.h.in "${MODENGINE_CVM_BINARY_DIR}/embedded_api.h" @ONLY)
+configure_file(src/cvm/config/embedded_api.h.in "${MODENGINE_CVM_BINARY_DIR}/embedded_api.h" @ONLY)
 
 add_executable(modengine_tcc_predefs "${MODENGINE_TINYCC_SOURCE_DIR}/conftest.c")
 target_compile_definitions(modengine_tcc_predefs PRIVATE C2STR)
@@ -393,13 +390,9 @@ target_include_directories(modengine_tcc PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}
 target_compile_definitions(modengine_tcc PRIVATE ONE_SOURCE=0)
 target_link_libraries(modengine_tcc PRIVATE ${CMAKE_DL_LIBS} m)
 
-add_library(modengine_tinyc_vm STATIC
-  src/cvm/tinycc_compiler.cpp src/cvm/riscv_vm.cpp)
+add_library(modengine_tinyc_vm STATIC src/cvm/tinycc_compiler.cpp src/cvm/riscv_vm.cpp src/cvm/script_runtime.cpp)
 target_compile_features(modengine_tinyc_vm PUBLIC cxx_std_17)
-target_include_directories(modengine_tinyc_vm PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}"
-  "${MODENGINE_CVM_BINARY_DIR}")
+target_include_directories(modengine_tinyc_vm PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}" "${MODENGINE_CVM_BINARY_DIR}")
 target_link_libraries(modengine_tinyc_vm PRIVATE modengine_tcc riscv)
 
-if (MODENGINE_BUILD_APP)
-  target_link_libraries(${PROJECT_NAME} modengine_tinyc_vm)
-endif()
+target_link_libraries(${PROJECT_NAME} modengine_tinyc_vm)

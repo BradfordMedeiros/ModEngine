@@ -377,17 +377,6 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
       return detail::writeResult(guest, api.makeObjectAttr(scene, std::move(name),
                                                            attributes, submodels), 0);
     }
-    case 75: {
-      if (!api.raycastClosestPoint) {
-        throw std::runtime_error("engine API function is unavailable");
-      }
-      const auto position = detail::readArgument<glm::vec3>(guest, arguments[0]);
-      const auto direction = detail::readArgument<glm::quat>(guest, arguments[1]);
-      const auto maxDistance = detail::readArgument<float>(guest, arguments[2]);
-      const auto mask = detail::readArgument<std::optional<int>>(guest, arguments[3]);
-      return detail::writeResult(guest, api.raycastClosestPoint(position, direction, maxDistance, mask),
-                                 arguments[5]);
-    }
     case 74: {
       if (!api.setSingleGameObjectAttr) {
         throw std::runtime_error("engine API function is unavailable");

@@ -1727,7 +1727,6 @@ int main(int argc, char* argv[]){
     .makeParent = makeParent,
     .getParent = getParent,
     .raycast = raycastW,
-    .raycastClosestPoint = raycastClosestPointW,
     .contactTest = contactTest,
     .contactTestShape = contactTestShape,
     .saveScreenshot = takeScreenshot,

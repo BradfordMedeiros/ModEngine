@@ -202,10 +202,6 @@ std::vector<HitObject> raycast(World& world, glm::vec3 posFrom, glm::quat direct
   return raycast(world.physicsEnvironment, world.rigidbodys, posFrom, direction, maxDistance, mask);
 }
 
-std::optional<glm::vec3> raycastClosestPoint(World& world, glm::vec3 posFrom, glm::quat direction, float maxDistance, std::optional<int> mask){
-  return raycastClosestPoint(world.physicsEnvironment, posFrom, direction, maxDistance, mask);
-}
-
 std::vector<HitObject> contactTest(World& world, objid id){
   if (world.rigidbodys.find(id) == world.rigidbodys.end()){
     modlog("contact test", "warning - contact test on a non-rigidbody");

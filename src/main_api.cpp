@@ -750,10 +750,6 @@ std::vector<HitObject> raycastW(glm::vec3 pos, glm::quat direction, float maxDis
   return raycast(world, pos, direction, maxDistance, mask);
 }
 
-std::optional<glm::vec3> raycastClosestPointW(glm::vec3 pos, glm::quat direction, float maxDistance, std::optional<int> mask){
-  return raycastClosestPoint(world, pos, direction, maxDistance, mask);
-}
-
 std::vector<HitObject> contactTest(objid id){
   return contactTest(world, id);
 }

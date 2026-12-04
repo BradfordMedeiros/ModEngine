@@ -230,15 +230,4 @@ static void mod_setObjectAttr(int id, const mod_attribute *attribute) {
   (void)mod_api_call(74, args);
 }
 
-static int mod_raycastClosestPoint(mod_vec3 *mod_result, const mod_vec3 *position,
-                                   const mod_quat *direction, float max_distance,
-                                   const int *mask) {
-  unsigned long args[6] = {
-    MOD_PACK_VEC3(position), MOD_PACK_QUAT(direction),
-    MOD_PACK_FLOAT(max_distance), MOD_PACK_OPT_I32(mask),
-    0, (unsigned long)mod_result
-  };
-  return (int)(mod_api_call(75, args) & 1);
-}
-
 #endif
