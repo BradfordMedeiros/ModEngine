@@ -6,7 +6,6 @@
 
 #include <csignal>
 #include <filesystem>
-#include <fstream>
 #include <cxxopts.hpp>
 
 #include "./main_input.h"
@@ -34,9 +33,8 @@
 #include "./resource_validation.h"
 #include "./ui_html/package_report.h"
 #include "./cvm/script_runtime.h"
+#include "./cvm/script_start.h"
 #include "./cvm/tinycc_compiler.h"
-#include "./cvm/riscv_vm.h"
-#include "./cvm/engine_api_bindings.h"
 #include "./cvm/benchmarks/benchmark.h"
 
 #ifdef ADDITIONAL_SRC_HEADER
@@ -1845,44 +1843,15 @@ int main(int argc, char* argv[]){
   registerAllBindings(pluginBindings);
   cBindings = getCScriptBindingCallbacks();
   
-  const auto startTinyC = [&](std::string program) {
-    try {
-      const auto memoryBytes = result["vm-memory"].as<int>();
-      if (memoryBytes < 4096) {
-        std::cerr << "C VM memory limit must be at least 4096 bytes" << std::endl;
-        return false;
-      }
-      modengine::scripting::VmLimits limits;
-      limits.memoryBytes = static_cast<std::size_t>(memoryBytes);
-      auto vm = std::make_shared<modengine::cvm::RiscvVm>();
-      modengine::cvm::init(*vm, std::move(program), std::cout, limits);
-      modengine::cvm::bindEngineApi(*vm, pluginApi);
-      modengine::scripting::create(scriptRuntime, std::move(vm));
-      return true;
-    } catch (const std::exception& error) {
-      std::cerr << "could not start C VM program: " << error.what() << std::endl;
-      return false;
-    }
-  };
   const auto vmProgramPath = result["vm-program"].as<std::string>();
-  if (!vmProgramPath.empty()){
-    std::ifstream vmFile(vmProgramPath, std::ios::binary);
-    vmFile.seekg(0, std::ios::end);
-    const auto length = vmFile.tellg();
-    if (length <= 0 || length > 16 * 1024 * 1024){
-      std::cerr << "could not load VM program " << vmProgramPath << ": invalid file size" << std::endl;
+  if (!vmProgramPath.empty() || runCProgram){
+    std::string error;
+    if (!modengine::cvm::startScripts(scriptRuntime, pluginApi, vmProgramPath,
+                                      std::move(runCProgram), result["vm-memory"].as<int>(),
+                                      std::cout, error)){
+      std::cerr << error << std::endl;
       return 1;
     }
-    vmFile.seekg(0);
-    std::string program(static_cast<std::size_t>(length), '\0');
-    if (!vmFile.read(program.data(), length)){
-      std::cerr << "could not read VM program " << vmProgramPath << std::endl;
-      return 1;
-    }
-    if (!startTinyC(std::move(program))) return 1;
-  }
-  if (runCProgram){
-    if (!startTinyC(std::move(*runCProgram))) return 1;
   }
 
   netcode = initNetCode(bootStrapperMode, interface.readFile);
