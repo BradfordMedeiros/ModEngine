@@ -5,6 +5,7 @@
 // TODO CRITICAL FIX
 
 #include <csignal>
+#include <filesystem>
 #include <cxxopts.hpp>
 
 #include "./main_input.h"
@@ -31,6 +32,10 @@
 #include "./ui/gui.h"
 #include "./resource_validation.h"
 #include "./ui_html/package_report.h"
+#include "./cvm/script_runtime.h"
+#include "./cvm/script_start.h"
+#include "./cvm/tinycc_compiler.h"
+#include "./cvm/benchmarks/benchmark.h"
 
 #ifdef ADDITIONAL_SRC_HEADER
   #include STR(ADDITIONAL_SRC_HEADER)
@@ -1158,19 +1163,14 @@ GLFWmonitor* monitor = NULL;
 const GLFWvidmode* mode = NULL;
 
 int main(int argc, char* argv[]){
-
   auto start = std::chrono::steady_clock::now();
 
   signal(SIGABRT, signalHandler);  
 
   std::string argsString = "";
-  for (int i = 0; i < argc; i++){
-    argsString += std::string(argv[i]) + " ";
-  }
-  modlog("command", argsString);
-
   std::vector<char*> newArgv;
   for (int i = 0; i < argc; i++){
+    argsString += std::string(argv[i]) + " ";
     newArgv.push_back(argv[i]);
   }
 
@@ -1199,6 +1199,18 @@ int main(int argc, char* argv[]){
    ("q,headlessmode", "Hide the window of the game engine", cxxopts::value<bool>()->default_value("false"))
    ("z,layers", "Layers file to specify render layers", cxxopts::value<std::string>() -> default_value("./res/layers.layerinfo"))
    ("test-unit", "Run unit tests", cxxopts::value<bool>()->default_value("false"))
+   ("test-cvm", "Run C VM benchmarks (use --test-cvm --help for options)", cxxopts::value<bool>()->default_value("false"))
+   ("workload", "C VM benchmark workload", cxxopts::value<std::string>())
+   ("iterations", "C VM benchmark iterations", cxxopts::value<std::string>())
+   ("samples", "C VM benchmark samples", cxxopts::value<std::string>())
+   ("fuel", "C VM benchmark fuel per run", cxxopts::value<std::string>())
+   ("json", "Output C VM benchmark results as JSON", cxxopts::value<bool>()->default_value("false"))
+   ("vm-program", "Run a compiled C VM program", cxxopts::value<std::string>()->default_value(""))
+   ("vm-memory", "Maximum C guest memory in bytes", cxxopts::value<int>()->default_value("65536"))
+   ("vm-fuel", "Maximum guest instructions per script per frame", cxxopts::value<std::uint64_t>()->default_value("1000"))
+   ("run-c", "Compile and run a C source file in the VM", cxxopts::value<std::string>()->default_value(""))
+   ("compile-c", "Compile a C source file to a VM program", cxxopts::value<std::string>()->default_value(""))
+   ("compile-c-output", "Output path for --compile-c (default: source with .mvm extension)", cxxopts::value<std::string>()->default_value(""))
    ("test-integ", "Run integration tests", cxxopts::value<bool>()->default_value("false"))
    ("test-feature", "Run feature scene", cxxopts::value<std::string>()->default_value(""))
    ("rechunk", "Rechunk the world", cxxopts::value<int>()->default_value("0"))
@@ -1224,6 +1236,37 @@ int main(int argc, char* argv[]){
   ;        
 
   const auto initialResult = cxxoption.parse(argc, argv);
+  if (initialResult["test-cvm"].as<bool>()){
+    std::vector<std::string> benchmarkArgs{argv[0], "--test-cvm"};
+    for (const char* option : {"workload", "iterations", "samples", "fuel"}){
+      if (initialResult.count(option)){
+        benchmarkArgs.push_back(std::string("--") + option);
+        benchmarkArgs.push_back(initialResult[option].as<std::string>());
+      }
+    }
+    if (initialResult["json"].as<bool>()) benchmarkArgs.push_back("--json");
+    if (initialResult.count("help")) benchmarkArgs.push_back("--help");
+    std::vector<char*> benchmarkArgv;
+    for (auto& arg : benchmarkArgs) benchmarkArgv.push_back(arg.data());
+    return modengine::cvm::runBenchmark(static_cast<int>(benchmarkArgv.size()), benchmarkArgv.data());
+  }
+
+  modlog("command", argsString);
+
+  const auto cSourcePath = initialResult["compile-c"].as<std::string>();
+  if (!cSourcePath.empty()){
+    auto outputPath = initialResult["compile-c-output"].as<std::string>();
+    if (outputPath.empty()){
+      outputPath = std::filesystem::path(cSourcePath).replace_extension(".mvm").string();
+    }
+    std::string compileError;
+    if (!modengine::cvm::tinycc::compileFile(cSourcePath, outputPath, compileError)){
+      std::cerr << cSourcePath << ": " << compileError << std::endl;
+      return 1;
+    }
+    std::cout << "Compiled VM program: " << outputPath << std::endl;
+    return 0;
+  }
   auto mount = initialResult["mount"].as<std::string>();
   if (mount == ""){
     if (realfiles::fileExists("./game.mod")){
@@ -1241,6 +1284,17 @@ int main(int argc, char* argv[]){
   int newArgc = newArgv.size();
   auto dataPtr = newArgv.data();
   const auto result = cxxoption.parse(newArgc, dataPtr);
+
+  const auto runCPath = result["run-c"].as<std::string>();
+  std::optional<std::string> runCProgram;
+  if (!runCPath.empty()){
+    std::string compileError;
+    runCProgram = modengine::cvm::tinycc::compileSourceFile(runCPath, compileError);
+    if (!runCProgram){
+      std::cerr << "could not compile C program " << runCPath << ": " << compileError << std::endl;
+      return 1;
+    }
+  }
 
   auto levels = result["log"].as<std::vector<std::string>>();
   modlogSetEnabled(levels.size() > 0, static_cast<MODLOG_LEVEL>(result["loglevel"].as<int>()), levels);
@@ -1540,6 +1594,8 @@ int main(int argc, char* argv[]){
     getTemplateValues()
   );
 
+  modengine::scripting::ScriptRuntime scriptRuntime;
+  scriptRuntime.fuelPerTick = result["vm-fuel"].as<std::uint64_t>();
   CustomApiBindings pluginApi{
     .listSceneId = listSceneId,
     .loadScene = loadScene,
@@ -1755,6 +1811,7 @@ int main(int argc, char* argv[]){
     .playMidiFile = playMidiFile,
     
     .dumpDebugInfo = dumpDebugInfo,
+    .scriptRuntime = &scriptRuntime,
   };
 
 
@@ -1784,6 +1841,17 @@ int main(int argc, char* argv[]){
 
   registerAllBindings(pluginBindings);
   cBindings = getCScriptBindingCallbacks();
+  
+  const auto vmProgramPath = result["vm-program"].as<std::string>();
+  if (!vmProgramPath.empty() || runCProgram){
+    std::string error;
+    if (!modengine::cvm::startScripts(scriptRuntime, pluginApi, vmProgramPath,
+                                      std::move(runCProgram), result["vm-memory"].as<int>(),
+                                      std::cout, error)){
+      std::cerr << error << std::endl;
+      return 1;
+    }
+  }
 
   netcode = initNetCode(bootStrapperMode, interface.readFile);
   
@@ -2037,6 +2105,7 @@ int main(int argc, char* argv[]){
     handleMouseEvents();
 
     cBindings.onFrame();
+    modengine::scripting::tick(scriptRuntime);
 
     onNetCode(netcode, onClientMessage, bootStrapperMode);
     httpServerUpdate();

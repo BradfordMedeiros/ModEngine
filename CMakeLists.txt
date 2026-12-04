@@ -1,5 +1,5 @@
 #Project Definition 
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.14)
 project(modengine)
 
 message(STATUS "CMake version: ${CMAKE_VERSION}")
@@ -27,6 +27,7 @@ if (CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 
+# Application
 #Source files
 set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set(LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib")
@@ -53,7 +54,7 @@ endif()
 
 
 if (NOT BUILDTEST)
-  file(GLOB_RECURSE source_list "${SRC_DIR}/*.cpp")
+  file(GLOB_RECURSE source_list CONFIGURE_DEPENDS "${SRC_DIR}/*.cpp")
   add_executable(${PROJECT_NAME} ${source_list} ${additional_source_list})
 
 else()
@@ -339,3 +340,52 @@ target_include_directories(imgui PUBLIC
 target_link_libraries(imgui PUBLIC glfw)
 
 target_link_libraries(${PROJECT_NAME} imgui)
+
+# CVM
+set(MODENGINE_TINYCC_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/tinycc")
+set(MODENGINE_LIBRISCV_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/libriscv")
+
+set(RISCV_BINARY_TRANSLATION OFF CACHE BOOL "" FORCE)
+set(RISCV_32I OFF CACHE BOOL "" FORCE)
+set(RISCV_128I OFF CACHE BOOL "" FORCE)
+set(RISCV_EXT_V OFF CACHE BOOL "" FORCE)
+set(RISCV_FLAT_RW_ARENA OFF CACHE BOOL "" FORCE)
+set(RISCV_THREADED OFF CACHE BOOL "" FORCE)
+add_subdirectory("${MODENGINE_LIBRISCV_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/libriscv_build")
+
+set(MODENGINE_CVM_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/cvm")
+file(MAKE_DIRECTORY "${MODENGINE_CVM_BINARY_DIR}")
+configure_file(src/cvm/config/tinycc_config.h.in "${MODENGINE_CVM_BINARY_DIR}/config.h" COPYONLY)
+set(MODENGINE_GUEST_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/cvm/include")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${MODENGINE_GUEST_INCLUDE_DIR}/modengine.h")
+file(READ "${MODENGINE_GUEST_INCLUDE_DIR}/modengine.h" MODENGINE_GUEST_HEADER)
+configure_file(src/cvm/config/embedded_api.h.in "${MODENGINE_CVM_BINARY_DIR}/embedded_api.h" @ONLY)
+
+add_executable(modengine_tcc_predefs "${MODENGINE_TINYCC_SOURCE_DIR}/conftest.c")
+target_compile_definitions(modengine_tcc_predefs PRIVATE C2STR)
+add_custom_command(
+  OUTPUT "${MODENGINE_CVM_BINARY_DIR}/tccdefs_.h"
+  COMMAND modengine_tcc_predefs "${MODENGINE_TINYCC_SOURCE_DIR}/include/tccdefs.h"
+          "${MODENGINE_CVM_BINARY_DIR}/tccdefs_.h"
+  DEPENDS modengine_tcc_predefs "${MODENGINE_TINYCC_SOURCE_DIR}/include/tccdefs.h"
+  VERBATIM)
+add_library(modengine_tcc SHARED
+  "${MODENGINE_CVM_BINARY_DIR}/tccdefs_.h"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/libtcc.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/tccpp.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/tccgen.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/tccdbg.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/tccelf.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/tccasm.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/tccrun.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/riscv64-gen.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/riscv64-link.c"
+  "${MODENGINE_TINYCC_SOURCE_DIR}/riscv64-asm.c")
+target_include_directories(modengine_tcc PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}"
+  "${MODENGINE_CVM_BINARY_DIR}")
+target_compile_definitions(modengine_tcc PRIVATE ONE_SOURCE=0)
+target_link_libraries(modengine_tcc PRIVATE ${CMAKE_DL_LIBS} m)
+
+target_include_directories(${PROJECT_NAME} PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}" "${MODENGINE_CVM_BINARY_DIR}")
+target_link_libraries(${PROJECT_NAME} modengine_tcc riscv)

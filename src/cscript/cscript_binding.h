@@ -17,6 +17,10 @@
 #include "../scene/objtypes/sound/sound.h"
 #include "../scene/objtypes/sound/midi/types.h"
 
+namespace modengine::scripting {
+struct ScriptRuntime;
+}
+
 struct CustomApiBindings {
   int32_t (*listSceneId)(int32_t objid);
   int32_t (*loadScene)(std::string sceneFile, std::vector<std::vector<std::string>> additionalTokens, std::optional<std::string> name, std::optional<std::vector<std::string>> tags);
@@ -228,6 +232,7 @@ struct CustomApiBindings {
   void (*playMidiFile)(MidiFile& midiFile);
 
   std::string (*dumpDebugInfo)(bool);
+  modengine::scripting::ScriptRuntime* scriptRuntime;
   //std::vector<func_t> registerGuileFns
 };
 

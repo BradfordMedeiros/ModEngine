@@ -1,0 +1,57 @@
+#ifndef MODENGINE_CVM_RISCV_VM_H
+#define MODENGINE_CVM_RISCV_VM_H
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <vector>
+
+namespace modengine::scripting {
+
+enum class RunResult { OutOfFuel, Suspended, Yielded, Halted, Faulted };
+
+struct VmLimits {
+  std::size_t memoryBytes = 64 * 1024;
+  std::size_t maxStackValues = 1024;
+  std::size_t maxLocalValues = 1024;
+};
+
+} // namespace modengine::scripting
+
+namespace modengine::cvm {
+
+struct RiscvMachine;
+struct RiscvMachineDeleter {
+  void operator()(RiscvMachine* machine) const;
+};
+
+struct RiscvVm {
+  std::unique_ptr<RiscvMachine, RiscvMachineDeleter> machine;
+  std::ostream* output = nullptr;
+  std::function<std::uint64_t(RiscvVm&, std::uint32_t, const std::array<std::uint64_t, 6>&)> dispatcher;
+  std::size_t memoryLimit = 0;
+  std::size_t stackLimit = 0;
+  std::vector<std::int32_t> stack;
+  std::uint64_t instructions = 0;
+  std::optional<std::string> error;
+  bool isHalted = false;
+  bool isSuspended = false;
+  bool suspendRequested = false;
+  bool yieldRequested = false;
+};
+
+void init(RiscvVm& vm, std::string program, std::ostream& output, scripting::VmLimits limits = {});
+scripting::RunResult run(RiscvVm& vm, std::uint64_t fuel);
+void requestSuspend(RiscvVm& vm);
+void resume(RiscvVm& vm);
+bool readMemory(const RiscvVm& vm, std::size_t address, std::uint8_t* destination, std::size_t size);
+bool writeMemory(RiscvVm& vm, std::size_t address, const std::uint8_t* source, std::size_t size);
+
+} // namespace modengine::cvm
+
+#endif
