@@ -35,9 +35,12 @@ template <typename R, typename... Args>
 struct FunctionArguments<R (*)(Args...)> { using Types = std::tuple<Args...>; };
 
 enum AttributeType : std::uint32_t {
-#define MOD_ATTR_TYPE(NAME, ID) ATTR_##NAME = ID,
-#include "include/modengine_api.def"
-#undef MOD_ATTR_TYPE
+  ATTR_STRING = 1,
+  ATTR_FLOAT = 2,
+  ATTR_BOOL = 3,
+  ATTR_VEC2 = 4,
+  ATTR_VEC3 = 5,
+  ATTR_VEC4 = 6,
 };
 
 template <typename T>
@@ -299,31 +302,80 @@ std::pair<std::string, Value> readAttribute(RiscvVm& vm, std::uint64_t address) 
 // The API object and its engine resources must outlive the VM.
 template <typename Api>
 void bindEngineApi(RiscvVm& vm, Api& api) {
-  vm.dispatcher = [&api](RiscvVm& guest, std::uint32_t id,
-                              const std::array<std::uint64_t, 6>& arguments) -> std::uint64_t {
-    switch (id) {
-    case 2: case 4: case 5: case 7: case 8:
-    case 10: case 11: case 12: case 13: case 14: case 15:
-    case 16: case 17: case 18: case 19: case 20: case 21: case 22:
-    case 31: case 32: case 33: case 34: case 35: case 39:
-    case 40: case 41: case 42: case 43: case 44:
-    case 53: case 54: case 56: case 69: case 72: case 74:
-      if (!api.gameobjExists ||
-          !api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[0]))) {
-        throw std::runtime_error("engine API object does not exist");
-      }
-      break;
-    default: break;
-    }
-    if (id == 8 || id == 40 || id == 41 || id == 42) {
-      if (!api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[1]))) {
-        throw std::runtime_error("engine API object does not exist");
-      }
-    }
+  vm.dispatcher = [&api](RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments) -> std::uint64_t {
     if (id == 15 && !detail::readArgument<bool>(guest, arguments[2])) {
       throw std::runtime_error("setting local object scale is not supported");
     }
     switch (id) {
+    case 1: return detail::invoke(guest, api.rootSceneId, arguments);
+    case 2: return detail::invoke(guest, api.listSceneId, arguments);
+    case 3: return detail::invoke(guest, api.gameobjExists, arguments);
+    case 4: return detail::invoke(guest, api.groupId, arguments);
+    case 5: return detail::invoke(guest, api.removeObjectById, arguments);
+    case 6: return detail::invoke(guest, api.removeByGroupId, arguments);
+    case 7: return detail::invoke(guest, api.getParent, arguments);
+    case 8: return detail::invoke(guest, api.makeParent, arguments);
+    case 9: return detail::invoke(guest, api.getGameObjectByName, arguments);
+    case 10: return detail::invoke(guest, api.getGameObjectPos, arguments);
+    case 11: return detail::invoke(guest, api.getGameObjectRotation, arguments);
+    case 12: return detail::invoke(guest, api.getGameObjectScale, arguments);
+    case 13: return detail::invoke(guest, api.setGameObjectPosition, arguments);
+    case 14: return detail::invoke(guest, api.setGameObjectRot, arguments);
+    case 15: return detail::invoke(guest, api.setGameObjectScale, arguments);
+    case 16: return detail::invoke(guest, api.getPhysicsVelocity, arguments);
+    case 17: return detail::invoke(guest, api.setPhysicsVelocity, arguments);
+    case 18: return detail::invoke(guest, api.applyImpulse, arguments);
+    case 19: return detail::invoke(guest, api.applyImpulseRel, arguments);
+    case 20: return detail::invoke(guest, api.clearImpulse, arguments);
+    case 21: return detail::invoke(guest, api.applyForce, arguments);
+    case 22: return detail::invoke(guest, api.applyTorque, arguments);
+    case 23: return detail::invoke(guest, api.moveDefaultCameraAbs, arguments);
+    case 24: return detail::invoke(guest, api.setDefaultCameraRotation, arguments);
+    case 25: return detail::invoke(guest, api.moveRelative, arguments);
+    case 26: return detail::invoke(guest, api.moveRelativeVec, arguments);
+    case 27: return detail::invoke(guest, api.orientationFromPos, arguments);
+    case 28: return detail::invoke(guest, api.setFrontDelta, arguments);
+    case 29: return detail::invoke(guest, api.positionToNdi, arguments);
+    case 30: return detail::invoke(guest, api.setUpdateDynamicBodiesPositionsBasedOnParent, arguments);
+    case 31: return detail::invoke(guest, api.stopAnimation, arguments);
+    case 32: return detail::invoke(guest, api.setAnimationPose, arguments);
+    case 33: return detail::invoke(guest, api.clearAnimationPose, arguments);
+    case 34: return detail::invoke(guest, api.animationLength, arguments);
+    case 35: return detail::invoke(guest, api.stopClipById, arguments);
+    case 36: return detail::invoke(guest, api.timeSeconds, arguments);
+    case 37: return detail::invoke(guest, api.timeElapsed, arguments);
+    case 38: return detail::invoke(guest, api.currentFrame, arguments);
+    case 39: return detail::invoke(guest, api.setParticleState, arguments);
+    case 40: return detail::invoke(guest, api.createFixedConstraint, arguments);
+    case 41: return detail::invoke(guest, api.createPointConstraint, arguments);
+    case 42: return detail::invoke(guest, api.createHingeConstraint, arguments);
+    case 43: return detail::invoke(guest, api.physicsLayer, arguments);
+    case 44: return detail::invoke(guest, api.prefabId, arguments);
+    case 45: return detail::invoke(guest, api.setGlobalLight, arguments);
+    case 46: return detail::invoke(guest, api.applyVertexLighting, arguments);
+    case 47: return detail::invoke(guest, api.freeLine, arguments);
+    case 48: return detail::invoke(guest, api.bindTexture, arguments);
+    case 49: return detail::invoke(guest, api.unbindTexture, arguments);
+    case 50: return detail::invoke(guest, api.unloadShader, arguments);
+    case 51: return detail::invoke(guest, api.click, arguments);
+    case 52: return detail::invoke(guest, api.moveMouse, arguments);
+    case 53: return detail::invoke(guest, api.setSoundPitch, arguments);
+    case 54: return detail::invoke(guest, api.setSoundVolume, arguments);
+    case 55: return detail::invoke(guest, api.getClipByName, arguments);
+    case 56: return detail::invoke(guest, api.playClipById, arguments);
+    case 57: return detail::invoke(guest, api.stopClip, arguments);
+    case 58: return detail::invoke(guest, api.playClip, arguments);
+    case 59: return detail::invoke(guest, api.getActiveCamera, arguments);
+    case 60: return detail::invoke(guest, api.setActiveCamera, arguments);
+    case 61: return detail::invoke(guest, api.getMainOctreeId, arguments);
+    case 62: return detail::invoke(guest, api.setVoxelLighting, arguments);
+    case 63: return detail::invoke(guest, api.sceneIdByName, arguments);
+    case 64: return detail::invoke(guest, api.sceneNameById, arguments);
+    case 65: return detail::invoke(guest, api.getGameObjNameForId, arguments);
+    case 66: return detail::invoke(guest, api.shaderByName, arguments);
+    case 67: return detail::invoke(guest, api.getTextureSamplerId, arguments);
+    case 68: return detail::invoke(guest, api.getTextureSize, arguments);
+    case 69: return detail::invoke(guest, api.moveCameraTo, arguments);
     case 70:
       if (!api.sendNotifyMessage) {
         throw std::runtime_error("engine API function is unavailable");
@@ -341,6 +393,7 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
                    false, std::nullopt, std::nullopt, true, std::nullopt,
                    std::nullopt, std::nullopt, std::nullopt);
       return 0;
+    case 72: return detail::invoke(guest, api.renameGameObject, arguments);
     case 73: {
       if (!api.makeObjectAttr || !api.listScenes || !api.rootSceneId) {
         throw std::runtime_error("engine API function is unavailable");
@@ -388,19 +441,6 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
                                   attribute.first.c_str(), std::move(attribute.second));
       return 0;
     }
-#define MOD_BIND0(ID, NAME, RET) case ID: return detail::invoke(guest, api.NAME, arguments);
-#define MOD_BIND1(ID, NAME, RET, A) MOD_BIND0(ID, NAME, RET)
-#define MOD_BIND2(ID, NAME, RET, A, B) MOD_BIND0(ID, NAME, RET)
-#define MOD_BIND3(ID, NAME, RET, A, B, C) MOD_BIND0(ID, NAME, RET)
-#define MOD_BIND4(ID, NAME, RET, A, B, C, D) MOD_BIND0(ID, NAME, RET)
-#define MOD_BIND5(ID, NAME, RET, A, B, C, D, E) MOD_BIND0(ID, NAME, RET)
-#include "include/modengine_api.def"
-#undef MOD_BIND0
-#undef MOD_BIND1
-#undef MOD_BIND2
-#undef MOD_BIND3
-#undef MOD_BIND4
-#undef MOD_BIND5
     default: throw std::runtime_error("unknown engine API function");
     }
   };

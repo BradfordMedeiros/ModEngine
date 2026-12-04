@@ -114,7 +114,6 @@ struct TemporaryDirectory {
     }
     std::remove((path + "/program").c_str());
     std::remove((path + "/modengine.h").c_str());
-    std::remove((path + "/modengine_api.def").c_str());
     rmdir(path.c_str());
   }
 };
@@ -132,11 +131,9 @@ std::optional<std::string> compileInput(const std::string& input, bool file, std
   TemporaryDirectory directory{std::string(name.data())};
   {
     std::ofstream header(directory.path + "/modengine.h", std::ios::binary);
-    std::ofstream definitions(directory.path + "/modengine_api.def", std::ios::binary);
     header << modengineGuestHeader;
-    definitions << modengineGuestDefinitions;
-    if (!header || !definitions) {
-      error = "could not write C API headers";
+    if (!header) {
+      error = "could not write C API header";
       return std::nullopt;
     }
   }

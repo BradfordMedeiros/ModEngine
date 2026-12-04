@@ -11,6 +11,17 @@ typedef struct { int present; float value; } mod_optional_float;
 
 void modprint(const char *format, ...);
 
+// Registers are small storage locations in the RISC-V CPU. Here they communicate with the VM:
+// - a0: API function ID going in; result coming back.
+// - a1: address of the six-word argument array.
+// - a7: syscall number (404 for an API call).
+//
+// mv copies a value into a register, li loads a number, and ecall hands control to the VM.
+// After the call, mv %0, a0 copies the result into the C variable result.
+// The sections after the assembly text describe:
+// - "=r" (result): output written to a compiler-chosen register (%0).
+// - "r" (id), "r" (args): inputs placed in compiler-chosen registers (%1 and %2).
+// - "a0", "a1", "a7": registers modified by the assembly.
 static unsigned long mod_api_call(unsigned long id, const unsigned long *args) {
   unsigned long result;
   __asm__ volatile (
@@ -19,6 +30,9 @@ static unsigned long mod_api_call(unsigned long id, const unsigned long *args) {
   return result;
 }
 
+// a7 holds syscall number 405. ecall yields control to the VM; the script can resume later.
+// The three sections are outputs, inputs, and modified registers. The first two are empty;
+// "a7" tells the compiler that the assembly changes that register.
 static void mod_yield(void) {
   __asm__ volatile ("li a7, 405\necall" : : : "a7");
 }
@@ -49,136 +63,408 @@ static double mod_api_double_value(unsigned long value) {
   return bits.f;
 }
 
-#define MOD_TYPE_VOID void
-#define MOD_TYPE_I32 int
-#define MOD_TYPE_U32 unsigned int
-#define MOD_TYPE_BOOL int
-#define MOD_TYPE_FLOAT float
-#define MOD_TYPE_DOUBLE double
-#define MOD_TYPE_STRING const char *
-#define MOD_TYPE_HINT const char *
-#define MOD_TYPE_VEC2 mod_vec2
-#define MOD_TYPE_VEC3 mod_vec3
-#define MOD_TYPE_QUAT mod_quat
-#define MOD_TYPE_OPT_I32 mod_optional_int
-#define MOD_TYPE_OPT_FLOAT mod_optional_float
-#define MOD_ARG_TYPE_OPT_I32 const int *
-#define MOD_ARG_TYPE_OPT_FLOAT const float *
-#define MOD_ARG_TYPE_I32 MOD_TYPE_I32
-#define MOD_ARG_TYPE_U32 MOD_TYPE_U32
-#define MOD_ARG_TYPE_BOOL MOD_TYPE_BOOL
-#define MOD_ARG_TYPE_FLOAT MOD_TYPE_FLOAT
-#define MOD_ARG_TYPE_STRING MOD_TYPE_STRING
-#define MOD_ARG_TYPE_HINT MOD_TYPE_HINT
-#define MOD_ARG_TYPE_VEC2 const mod_vec2 *
-#define MOD_ARG_TYPE_VEC3 const mod_vec3 *
-#define MOD_ARG_TYPE_QUAT const mod_quat *
+static int mod_rootSceneId(void) {
+  unsigned long mod_args[6] = {0};
+  unsigned long mod_word = mod_api_call(1, mod_args);
+  return (int)(unsigned int)mod_word;
+}
 
-#define MOD_PACK_I32(value) ((unsigned long)(unsigned int)(value))
-#define MOD_PACK_U32(value) ((unsigned long)(value))
-#define MOD_PACK_BOOL(value) ((unsigned long)((value) != 0))
-#define MOD_PACK_FLOAT(value) mod_api_float_bits(value)
-#define MOD_PACK_STRING(value) ((unsigned long)(value))
-#define MOD_PACK_HINT(value) ((unsigned long)(value))
-#define MOD_PACK_VEC2(value) ((unsigned long)(value))
-#define MOD_PACK_VEC3(value) ((unsigned long)(value))
-#define MOD_PACK_QUAT(value) ((unsigned long)(value))
-#define MOD_PACK_OPT_I32(value) ((unsigned long)(value))
-#define MOD_PACK_OPT_FLOAT(value) ((unsigned long)(value))
+static int mod_listSceneId(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_word = mod_api_call(2, mod_args);
+  return (int)(unsigned int)mod_word;
+}
 
-#define MOD_PREP_VOID
-#define MOD_PREP_I32
-#define MOD_PREP_U32
-#define MOD_PREP_BOOL
-#define MOD_PREP_FLOAT
-#define MOD_PREP_DOUBLE
-#define MOD_PREP_OPT_I32
-#define MOD_PREP_OPT_U32
-#define MOD_PREP_OPT_FLOAT
-#define MOD_PREP_OPT_STRING unsigned long mod_string_result[2] = {(unsigned long)mod_buffer, mod_capacity}; mod_args[5] = (unsigned long)mod_string_result;
-#define MOD_PREP_VEC2 mod_args[5] = (unsigned long)mod_result;
-#define MOD_PREP_VEC3 mod_args[5] = (unsigned long)mod_result;
-#define MOD_PREP_QUAT mod_args[5] = (unsigned long)mod_result;
-#define MOD_RETURN_VOID(value) do { (void)(value); return; } while (0)
-#define MOD_RETURN_I32(value) return (int)(unsigned int)(value)
-#define MOD_RETURN_U32(value) return (unsigned int)(value)
-#define MOD_RETURN_BOOL(value) return (int)(value)
-#define MOD_RETURN_FLOAT(value) return mod_api_float_value((unsigned int)(value))
-#define MOD_RETURN_DOUBLE(value) return mod_api_double_value(value)
-#define MOD_RETURN_VEC2(value) MOD_RETURN_VOID(value)
-#define MOD_RETURN_VEC3(value) MOD_RETURN_VOID(value)
-#define MOD_RETURN_QUAT(value) MOD_RETURN_VOID(value)
-#define MOD_RETURN_OPT_I32(value) do { \
-  mod_optional_int result = {(int)((value) & 1), (int)(unsigned int)((value) >> 1)}; \
-  return result; \
-} while (0)
-#define MOD_RETURN_OPT_FLOAT(value) do { \
-  mod_optional_float result = {(int)((value) & 1), mod_api_float_value((unsigned int)((value) >> 1))}; \
-  return result; \
-} while (0)
-#define MOD_RETURN_OPT_U32(value) do { \
-  mod_optional_uint result = {(int)((value) & 1), (unsigned int)((value) >> 1)}; \
-  return result; \
-} while (0)
-#define MOD_RETURN_OPT_STRING(value) return ((value) & 1) ? (int)((value) >> 1) : -1
+static int mod_gameobjExists(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_word = mod_api_call(3, mod_args);
+  return (int)mod_word;
+}
 
-#define MOD_RESULT_VOID void
-#define MOD_RESULT_I32 int
-#define MOD_RESULT_U32 unsigned int
-#define MOD_RESULT_BOOL int
-#define MOD_RESULT_FLOAT float
-#define MOD_RESULT_DOUBLE double
-#define MOD_RESULT_VEC2 void
-#define MOD_RESULT_VEC3 void
-#define MOD_RESULT_QUAT void
-#define MOD_RESULT_OPT_I32 mod_optional_int
-#define MOD_RESULT_OPT_U32 mod_optional_uint
-#define MOD_RESULT_OPT_FLOAT mod_optional_float
-#define MOD_RESULT_OPT_STRING int
-#define MOD_OUT_VOID
-#define MOD_OUT_I32
-#define MOD_OUT_U32
-#define MOD_OUT_BOOL
-#define MOD_OUT_FLOAT
-#define MOD_OUT_DOUBLE
-#define MOD_OUT_OPT_I32
-#define MOD_OUT_OPT_U32
-#define MOD_OUT_OPT_FLOAT
-#define MOD_OUT_OPT_STRING char *mod_buffer, unsigned long mod_capacity,
-#define MOD_OUT_VEC2 mod_vec2 *mod_result,
-#define MOD_OUT_VEC3 mod_vec3 *mod_result,
-#define MOD_OUT_QUAT mod_quat *mod_result,
+static int mod_groupId(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_word = mod_api_call(4, mod_args);
+  return (int)(unsigned int)mod_word;
+}
 
-#define MOD_CALL(ID, RET) MOD_PREP_##RET unsigned long mod_word = mod_api_call(ID, mod_args); MOD_RETURN_##RET(mod_word)
-#define MOD_BIND0(ID, NAME, RET) \
-  static MOD_RESULT_##RET mod_##NAME(void) { unsigned long mod_args[6] = {0}; MOD_CALL(ID, RET); }
-#define MOD_BIND1(ID, NAME, RET, A) \
-  static MOD_RESULT_##RET mod_##NAME(MOD_OUT_##RET MOD_ARG_TYPE_##A a) { \
-    unsigned long mod_args[6] = {MOD_PACK_##A(a)}; MOD_CALL(ID, RET); }
-#define MOD_BIND2(ID, NAME, RET, A, B) \
-  static MOD_RESULT_##RET mod_##NAME(MOD_OUT_##RET MOD_ARG_TYPE_##A a, MOD_ARG_TYPE_##B b) { \
-    unsigned long mod_args[6] = {MOD_PACK_##A(a), MOD_PACK_##B(b)}; MOD_CALL(ID, RET); }
-#define MOD_BIND3(ID, NAME, RET, A, B, C) \
-  static MOD_RESULT_##RET mod_##NAME(MOD_OUT_##RET MOD_ARG_TYPE_##A a, MOD_ARG_TYPE_##B b, MOD_ARG_TYPE_##C c) { \
-    unsigned long mod_args[6] = {MOD_PACK_##A(a), MOD_PACK_##B(b), MOD_PACK_##C(c)}; MOD_CALL(ID, RET); }
-#define MOD_BIND4(ID, NAME, RET, A, B, C, D) \
-  static MOD_RESULT_##RET mod_##NAME(MOD_OUT_##RET MOD_ARG_TYPE_##A a, MOD_ARG_TYPE_##B b, MOD_ARG_TYPE_##C c, MOD_ARG_TYPE_##D d) { \
-    unsigned long mod_args[6] = {MOD_PACK_##A(a), MOD_PACK_##B(b), MOD_PACK_##C(c), MOD_PACK_##D(d)}; MOD_CALL(ID, RET); }
-#define MOD_BIND5(ID, NAME, RET, A, B, C, D, E) \
-  static MOD_RESULT_##RET mod_##NAME(MOD_OUT_##RET MOD_ARG_TYPE_##A a, MOD_ARG_TYPE_##B b, MOD_ARG_TYPE_##C c, MOD_ARG_TYPE_##D d, MOD_ARG_TYPE_##E e) { \
-    unsigned long mod_args[6] = {MOD_PACK_##A(a), MOD_PACK_##B(b), MOD_PACK_##C(c), MOD_PACK_##D(d), MOD_PACK_##E(e)}; MOD_CALL(ID, RET); }
-#include "modengine_api.def"
-#undef MOD_BIND0
-#undef MOD_BIND1
-#undef MOD_BIND2
-#undef MOD_BIND3
-#undef MOD_BIND4
-#undef MOD_BIND5
+static void mod_removeObjectById(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(5, mod_args);
+}
+
+static void mod_removeByGroupId(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(6, mod_args);
+}
+
+static mod_optional_int mod_getParent(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_word = mod_api_call(7, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_makeParent(int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(unsigned int)b};
+  (void)mod_api_call(8, mod_args);
+}
+
+static mod_optional_int mod_getGameObjectByName(const char *a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b};
+  unsigned long mod_word = mod_api_call(9, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_getGameObjectPos(mod_vec3 *mod_result, int a, int b, const char *c) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(b != 0), (unsigned long)c};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(10, mod_args);
+}
+
+static void mod_getGameObjectRotation(mod_quat *mod_result, int a, int b, const char *c) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(b != 0), (unsigned long)c};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(11, mod_args);
+}
+
+static void mod_getGameObjectScale(mod_vec3 *mod_result, int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(b != 0)};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(12, mod_args);
+}
+
+static void mod_setGameObjectPosition(int a, const mod_vec3 *b, int c, const char *d) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b, (unsigned long)(c != 0), (unsigned long)d};
+  (void)mod_api_call(13, mod_args);
+}
+
+static void mod_setGameObjectRot(int a, const mod_quat *b, int c, const char *d) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b, (unsigned long)(c != 0), (unsigned long)d};
+  (void)mod_api_call(14, mod_args);
+}
+
+static void mod_setGameObjectScale(int a, const mod_vec3 *b, int c) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b, (unsigned long)(c != 0)};
+  (void)mod_api_call(15, mod_args);
+}
+
+static void mod_getPhysicsVelocity(mod_vec3 *mod_result, int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(16, mod_args);
+}
+
+static void mod_setPhysicsVelocity(int a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(17, mod_args);
+}
+
+static void mod_applyImpulse(int a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(18, mod_args);
+}
+
+static void mod_applyImpulseRel(int a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(19, mod_args);
+}
+
+static void mod_clearImpulse(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(20, mod_args);
+}
+
+static void mod_applyForce(int a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(21, mod_args);
+}
+
+static void mod_applyTorque(int a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(22, mod_args);
+}
+
+static void mod_moveDefaultCameraAbs(const mod_vec3 *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  (void)mod_api_call(23, mod_args);
+}
+
+static void mod_setDefaultCameraRotation(const mod_quat *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  (void)mod_api_call(24, mod_args);
+}
+
+static void mod_moveRelative(mod_vec3 *mod_result, const mod_vec3 *a, const mod_quat *b, float c) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)b, mod_api_float_bits(c)};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(25, mod_args);
+}
+
+static void mod_moveRelativeVec(mod_vec3 *mod_result, const mod_vec3 *a, const mod_quat *b, const mod_vec3 *c) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)b, (unsigned long)c};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(26, mod_args);
+}
+
+static void mod_orientationFromPos(mod_quat *mod_result, const mod_vec3 *a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)b};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(27, mod_args);
+}
+
+static void mod_setFrontDelta(mod_quat *mod_result, const mod_quat *a, float b, float c, float d, float e) {
+  unsigned long mod_args[6] = {(unsigned long)a, mod_api_float_bits(b), mod_api_float_bits(c), mod_api_float_bits(d), mod_api_float_bits(e)};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(28, mod_args);
+}
+
+static void mod_positionToNdi(mod_vec3 *mod_result, const mod_vec3 *a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(29, mod_args);
+}
+
+static void mod_setUpdateDynamicBodiesPositionsBasedOnParent(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(a != 0)};
+  (void)mod_api_call(30, mod_args);
+}
+
+static void mod_stopAnimation(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(31, mod_args);
+}
+
+static void mod_setAnimationPose(int a, const char *b, float c) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b, mod_api_float_bits(c)};
+  (void)mod_api_call(32, mod_args);
+}
+
+static void mod_clearAnimationPose(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(33, mod_args);
+}
+
+static mod_optional_float mod_animationLength(int a, const char *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  unsigned long mod_word = mod_api_call(34, mod_args);
+  mod_optional_float result = {(int)(mod_word & 1), mod_api_float_value((unsigned int)(mod_word >> 1))};
+  return result;
+}
+
+static void mod_stopClipById(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(35, mod_args);
+}
+
+static double mod_timeSeconds(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(a != 0)};
+  unsigned long mod_word = mod_api_call(36, mod_args);
+  return mod_api_double_value(mod_word);
+}
+
+static double mod_timeElapsed(void) {
+  unsigned long mod_args[6] = {0};
+  unsigned long mod_word = mod_api_call(37, mod_args);
+  return mod_api_double_value(mod_word);
+}
+
+static int mod_currentFrame(void) {
+  unsigned long mod_args[6] = {0};
+  unsigned long mod_word = mod_api_call(38, mod_args);
+  return (int)(unsigned int)mod_word;
+}
+
+static void mod_setParticleState(int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(b != 0)};
+  (void)mod_api_call(39, mod_args);
+}
+
+static void mod_createFixedConstraint(int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(unsigned int)b};
+  (void)mod_api_call(40, mod_args);
+}
+
+static void mod_createPointConstraint(int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(unsigned int)b};
+  (void)mod_api_call(41, mod_args);
+}
+
+static void mod_createHingeConstraint(int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(unsigned int)b};
+  (void)mod_api_call(42, mod_args);
+}
+
+static mod_optional_int mod_physicsLayer(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_word = mod_api_call(43, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static mod_optional_int mod_prefabId(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_word = mod_api_call(44, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_setGlobalLight(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(45, mod_args);
+}
+
+static void mod_applyVertexLighting(void) {
+  unsigned long mod_args[6] = {0};
+  (void)mod_api_call(46, mod_args);
+}
+
+static void mod_freeLine(int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  (void)mod_api_call(47, mod_args);
+}
+
+static void mod_bindTexture(unsigned int a, unsigned int b, unsigned int c) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)b, (unsigned long)c};
+  (void)mod_api_call(48, mod_args);
+}
+
+static void mod_unbindTexture(unsigned int a, unsigned int b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)b};
+  (void)mod_api_call(49, mod_args);
+}
+
+static void mod_unloadShader(unsigned int a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  (void)mod_api_call(50, mod_args);
+}
+
+static void mod_click(int a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)(unsigned int)b};
+  (void)mod_api_call(51, mod_args);
+}
+
+static void mod_moveMouse(const mod_vec2 *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  (void)mod_api_call(52, mod_args);
+}
+
+static void mod_setSoundPitch(int a, const float *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(53, mod_args);
+}
+
+static void mod_setSoundVolume(int a, const float *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(54, mod_args);
+}
+
+static mod_optional_int mod_getClipByName(const char *a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b};
+  unsigned long mod_word = mod_api_call(55, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_playClipById(int a, const float *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(56, mod_args);
+}
+
+static void mod_stopClip(const char *a, int b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b};
+  (void)mod_api_call(57, mod_args);
+}
+
+static void mod_playClip(const char *a, int b, const float *c) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b, (unsigned long)c};
+  (void)mod_api_call(58, mod_args);
+}
+
+static mod_optional_int mod_getActiveCamera(const int *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  unsigned long mod_word = mod_api_call(59, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_setActiveCamera(const int *a, const int *b) {
+  unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)b};
+  (void)mod_api_call(60, mod_args);
+}
+
+static mod_optional_int mod_getMainOctreeId(void) {
+  unsigned long mod_args[6] = {0};
+  unsigned long mod_word = mod_api_call(61, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_setVoxelLighting(int a, const mod_vec3 *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(62, mod_args);
+}
+
+static mod_optional_int mod_sceneIdByName(const char *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  unsigned long mod_word = mod_api_call(63, mod_args);
+  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static int mod_sceneNameById(char *mod_buffer, unsigned long mod_capacity, int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_string_result[2] = {(unsigned long)mod_buffer, mod_capacity};
+  mod_args[5] = (unsigned long)mod_string_result;
+  unsigned long mod_word = mod_api_call(64, mod_args);
+  return (mod_word & 1) ? (int)(mod_word >> 1) : -1;
+}
+
+static int mod_getGameObjNameForId(char *mod_buffer, unsigned long mod_capacity, int a) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
+  unsigned long mod_string_result[2] = {(unsigned long)mod_buffer, mod_capacity};
+  mod_args[5] = (unsigned long)mod_string_result;
+  unsigned long mod_word = mod_api_call(65, mod_args);
+  return (mod_word & 1) ? (int)(mod_word >> 1) : -1;
+}
+
+static mod_optional_uint mod_shaderByName(const char *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  unsigned long mod_word = mod_api_call(66, mod_args);
+  mod_optional_uint result = {(int)(mod_word & 1), (unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static mod_optional_uint mod_getTextureSamplerId(const char *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  unsigned long mod_word = mod_api_call(67, mod_args);
+  mod_optional_uint result = {(int)(mod_word & 1), (unsigned int)(mod_word >> 1)};
+  return result;
+}
+
+static void mod_getTextureSize(mod_vec2 *mod_result, const char *a) {
+  unsigned long mod_args[6] = {(unsigned long)a};
+  mod_args[5] = (unsigned long)mod_result;
+  (void)mod_api_call(68, mod_args);
+}
+
+static void mod_moveCameraTo(int a, const mod_vec3 *b, const float *c) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b, (unsigned long)c};
+  (void)mod_api_call(69, mod_args);
+}
+
+static void mod_renameGameObject(int a, const char *b) {
+  unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
+  (void)mod_api_call(72, mod_args);
+}
 
 enum mod_attribute_type {
-#define MOD_ATTR_TYPE(NAME, ID) MOD_ATTR_##NAME = ID,
-#include "modengine_api.def"
-#undef MOD_ATTR_TYPE
+  MOD_ATTR_STRING = 1,
+  MOD_ATTR_FLOAT = 2,
+  MOD_ATTR_BOOL = 3,
+  MOD_ATTR_VEC2 = 4,
+  MOD_ATTR_VEC3 = 5,
+  MOD_ATTR_VEC4 = 6,
 };
 
 typedef struct {
@@ -219,13 +505,14 @@ static void mod_attr_vec4(mod_attribute *attr, const char *field, const mod_vec4
 
 static mod_optional_int mod_makeObject(int scene, const char *name,
                                        const mod_attribute *attributes, unsigned int count) {
-  unsigned long args[6] = {MOD_PACK_I32(scene), (unsigned long)name,
+  unsigned long args[6] = {(unsigned long)(unsigned int)scene, (unsigned long)name,
                            (unsigned long)attributes, count};
   unsigned long word = mod_api_call(73, args);
-  MOD_RETURN_OPT_I32(word);
+  mod_optional_int result = {(int)(word & 1), (int)(unsigned int)(word >> 1)};
+  return result;
 }
 static void mod_setObjectAttr(int id, const mod_attribute *attribute) {
-  unsigned long args[6] = {MOD_PACK_I32(id), (unsigned long)attribute};
+  unsigned long args[6] = {(unsigned long)(unsigned int)id, (unsigned long)attribute};
   (void)mod_api_call(74, args);
 }
 
