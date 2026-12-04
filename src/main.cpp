@@ -2137,14 +2137,7 @@ int main(int argc, char* argv[]){
     handleMouseEvents();
 
     cBindings.onFrame();
-    for (const auto& scriptTick : modengine::scripting::tick(scriptRuntime)){
-      if (scriptTick.result == modengine::scripting::RunResult::Faulted){
-        const auto found = scriptRuntime.scripts.find(scriptTick.id);
-        std::cerr << "script " << scriptTick.id << " faulted: "
-                  << (found != scriptRuntime.scripts.end() && found->second && found->second->error
-                          ? *found->second->error : "unknown error") << std::endl;
-      }
-    }
+    modengine::scripting::tick(scriptRuntime);
 
     onNetCode(netcode, onClientMessage, bootStrapperMode);
     httpServerUpdate();
