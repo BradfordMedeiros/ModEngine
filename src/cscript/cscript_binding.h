@@ -18,7 +18,7 @@
 #include "../scene/objtypes/sound/midi/types.h"
 
 namespace modengine::scripting {
-class ScriptRuntime;
+struct ScriptRuntime;
 }
 
 struct CustomApiBindings {

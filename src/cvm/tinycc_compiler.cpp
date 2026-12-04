@@ -34,8 +34,11 @@ void *memcpy(void *dst, const void *src, size_t count) {
 void *memmove(void *dst, const void *src, size_t count) {
   unsigned char *d = dst;
   const unsigned char *s = src;
-  if (d < s) while (count--) *d++ = *s++;
-  else while (count--) d[count] = s[count];
+  if (d < s) {
+    while (count--) *d++ = *s++;
+  } else {
+    while (count--) d[count] = s[count];
+  }
   return dst;
 }
 static void put_character(int c) {
@@ -49,7 +52,10 @@ static void invalid_format(void) {
 }
 static void put_integer(int value) {
   unsigned int magnitude = (unsigned int)value;
-  if (value < 0) { put_character('-'); magnitude = 0u - magnitude; }
+  if (value < 0) {
+    put_character('-');
+    magnitude = 0u - magnitude;
+  }
   char digits[10];
   int n = 0;
   do { digits[n++] = '0' + magnitude % 10; magnitude /= 10; } while (magnitude);
@@ -60,16 +66,27 @@ void modprint(const char *format, ...) {
   va_list args;
   __builtin_va_start(args, format);
   while (*format) {
-    if (*format != '%') { put_character(*format++); continue; }
+    if (*format != '%') {
+      put_character(*format++);
+      continue;
+    }
     ++format;
-    if (!*format) { invalid_format(); break; }
-    if (*format == '%') put_character('%');
-    else if (*format == 'd' || *format == 'i') put_integer(__builtin_va_arg(args, int));
-    else if (*format == 'c') put_character(__builtin_va_arg(args, int));
-    else if (*format == 's') {
+    if (!*format) {
+      invalid_format();
+      break;
+    }
+    if (*format == '%') {
+      put_character('%');
+    } else if (*format == 'd' || *format == 'i') {
+      put_integer(__builtin_va_arg(args, int));
+    } else if (*format == 'c') {
+      put_character(__builtin_va_arg(args, int));
+    } else if (*format == 's') {
       const char *s = __builtin_va_arg(args, const char *);
       while (*s) put_character(*s++);
-    } else invalid_format();
+    } else {
+      invalid_format();
+    }
     ++format;
   }
   __builtin_va_end(args);
@@ -84,14 +101,18 @@ void _start(void) {
 
 void onError(void* opaque, const char* message) {
   auto& error = *static_cast<std::string*>(opaque);
-  if (!error.empty()) error += '\n';
+  if (!error.empty()) {
+    error += '\n';
+  }
   error += message;
 }
 
 struct TemporaryDirectory {
   std::string path;
   ~TemporaryDirectory() {
-    if (path.empty()) return;
+    if (path.empty()) {
+      return;
+    }
     std::remove((path + "/program").c_str());
     std::remove((path + "/modengine.h").c_str());
     std::remove((path + "/modengine_api.def").c_str());
@@ -133,7 +154,9 @@ std::optional<std::string> compileInput(const std::string& input, bool file,
       tcc_compile_string(state.get(), runtime) < 0 ||
       (file ? tcc_add_file(state.get(), input.c_str())
             : tcc_compile_string(state.get(), input.c_str())) < 0) {
-    if (error.empty()) error = "TinyCC compilation failed";
+    if (error.empty()) {
+      error = "TinyCC compilation failed";
+    }
     return std::nullopt;
   }
 
@@ -150,7 +173,9 @@ std::optional<std::string> compileInput(const std::string& input, bool file,
   }
   compiled.close();
   if (result != 0 || !readOk) {
-    if (error.empty()) error = "could not link TinyCC program";
+    if (error.empty()) {
+      error = "could not link TinyCC program";
+    }
     return std::nullopt;
   }
   error.clear();
@@ -161,7 +186,7 @@ std::optional<std::string> compileInput(const std::string& input, bool file,
 
 std::optional<std::string> compile(const std::string& source, std::string& error) {
   if (source.find('\0') != std::string::npos) {
-    error = "C source contains a NUL byte";
+    error = "C source contains a NULL byte";
     return std::nullopt;
   }
   return compileInput(source, false, error);
@@ -173,7 +198,9 @@ std::optional<std::string> compileSourceFile(const std::string& path, std::strin
 
 bool compileFile(const std::string& source, const std::string& output, std::string& error) {
   const auto program = compileSourceFile(source, error);
-  if (!program) return false;
+  if (!program) {
+    return false;
+  }
   std::ofstream file(output, std::ios::binary | std::ios::trunc);
   file.write(program->data(), static_cast<std::streamsize>(program->size()));
   if (!file) {

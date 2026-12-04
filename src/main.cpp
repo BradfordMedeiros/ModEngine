@@ -1597,7 +1597,7 @@ int main(int argc, char* argv[]){
   );
 
   modengine::scripting::ScriptRuntime scriptRuntime;
-  scriptRuntime.setFuelPerTick(result["vm-fuel"].as<std::uint64_t>());
+  scriptRuntime.fuelPerTick = result["vm-fuel"].as<std::uint64_t>();
   CustomApiBindings pluginApi{
     .listSceneId = listSceneId,
     .loadScene = loadScene,
@@ -1854,10 +1854,10 @@ int main(int argc, char* argv[]){
       }
       modengine::scripting::VmLimits limits;
       limits.memoryBytes = static_cast<std::size_t>(memoryBytes);
-      auto vm = std::make_shared<modengine::cvm::RiscvVm>(
-          std::move(program), std::cout, limits);
+      auto vm = std::make_shared<modengine::cvm::RiscvVm>();
+      modengine::cvm::init(*vm, std::move(program), std::cout, limits);
       modengine::cvm::bindEngineApi(*vm, pluginApi);
-      scriptRuntime.create(std::move(vm));
+      modengine::scripting::create(scriptRuntime, std::move(vm));
       return true;
     } catch (const std::exception& error) {
       std::cerr << "could not start C VM program: " << error.what() << std::endl;
@@ -2137,11 +2137,12 @@ int main(int argc, char* argv[]){
     handleMouseEvents();
 
     cBindings.onFrame();
-    for (const auto& scriptTick : scriptRuntime.tick()){
+    for (const auto& scriptTick : modengine::scripting::tick(scriptRuntime)){
       if (scriptTick.result == modengine::scripting::RunResult::Faulted){
-        const auto* vm = scriptRuntime.get(scriptTick.id);
+        const auto found = scriptRuntime.scripts.find(scriptTick.id);
         std::cerr << "script " << scriptTick.id << " faulted: "
-                  << (vm && vm->fault() ? *vm->fault() : "unknown error") << std::endl;
+                  << (found != scriptRuntime.scripts.end() && found->second && found->second->error
+                          ? *found->second->error : "unknown error") << std::endl;
       }
     }
 

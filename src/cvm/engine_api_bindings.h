@@ -4,6 +4,7 @@
 #include "riscv_vm.h"
 
 #include <algorithm>
+#include <array>
 #include <any>
 #include <cstring>
 #include <limits>
@@ -52,7 +53,7 @@ inline std::size_t guestAddress(std::uint64_t address) {
 
 inline std::uint32_t read32(RiscvVm& vm, std::uint64_t address) {
   std::uint8_t bytes[4];
-  if (!vm.readMemory(guestAddress(address), bytes, sizeof(bytes))) {
+  if (!readMemory(vm, guestAddress(address), bytes, sizeof(bytes))) {
     throw std::runtime_error("invalid engine API pointer");
   }
   std::uint32_t value = 0;
@@ -62,7 +63,7 @@ inline std::uint32_t read32(RiscvVm& vm, std::uint64_t address) {
 
 inline std::uint64_t read64(RiscvVm& vm, std::uint64_t address) {
   std::uint8_t bytes[8];
-  if (!vm.readMemory(guestAddress(address), bytes, sizeof(bytes))) {
+  if (!readMemory(vm, guestAddress(address), bytes, sizeof(bytes))) {
     throw std::runtime_error("invalid engine API pointer");
   }
   std::uint64_t value = 0;
@@ -78,10 +79,12 @@ inline std::string readString(RiscvVm& vm, std::uint64_t address) {
       throw std::runtime_error("invalid engine API string");
     }
     std::uint8_t byte;
-    if (!vm.readMemory(static_cast<std::size_t>(address) + i, &byte, 1)) {
+    if (!readMemory(vm, static_cast<std::size_t>(address) + i, &byte, 1)) {
       throw std::runtime_error("invalid engine API string");
     }
-    if (!byte) return result;
+    if (!byte) {
+      return result;
+    }
     result.push_back(static_cast<char>(byte));
   }
   throw std::runtime_error("engine API string exceeds 4095 bytes");
@@ -104,16 +107,22 @@ template <typename T>
 Storage<T> readArgument(RiscvVm& vm, std::uint64_t word) {
   using Value = Bare<T>;
   if constexpr (std::is_same_v<Value, const char*> || HasHint<Value>::value) {
-    if (!word) return std::nullopt;
+    if (!word) {
+      return std::nullopt;
+    }
     return readString(vm, word);
   } else if constexpr (std::is_same_v<Value, std::string>) {
     return readString(vm, word);
   } else if constexpr (Optional<Value>::value) {
     using Inner = typename Optional<Value>::Value;
-    if (!word) return std::nullopt;
+    if (!word) {
+      return std::nullopt;
+    }
     return Value{readArgument<Inner>(vm, read32(vm, word))};
   } else if constexpr (std::is_same_v<Value, bool>) {
-    if (word > 1) throw std::runtime_error("invalid engine API boolean");
+    if (word > 1) {
+      throw std::runtime_error("invalid engine API boolean");
+    }
     return word != 0;
   } else if constexpr (std::is_integral_v<Value>) {
     static_assert(sizeof(Value) == 4, "unsupported engine integer size");
@@ -132,8 +141,12 @@ Storage<T> readArgument(RiscvVm& vm, std::uint64_t word) {
     Value result{};
     result.x = fromFloatBits(read32(vm, word));
     result.y = fromFloatBits(read32(vm, word + 4));
-    if constexpr (HasZ<Value>::value) result.z = fromFloatBits(read32(vm, word + 8));
-    if constexpr (HasW<Value>::value) result.w = fromFloatBits(read32(vm, word + 12));
+    if constexpr (HasZ<Value>::value) {
+      result.z = fromFloatBits(read32(vm, word + 8));
+    }
+    if constexpr (HasW<Value>::value) {
+      result.w = fromFloatBits(read32(vm, word + 12));
+    }
     return result;
   } else {
     static_assert(!sizeof(Value), "unsupported engine API argument type");
@@ -143,30 +156,42 @@ Storage<T> readArgument(RiscvVm& vm, std::uint64_t word) {
 template <typename T>
 decltype(auto) asArgument(Storage<T>& value) {
   using Value = Bare<T>;
-  if constexpr (std::is_same_v<Value, const char*>) return value ? value->c_str() : nullptr;
-  // Transform updates retain Hint pointers after the host call returns.
-  else if constexpr (HasHint<Value>::value) return Value{value ? "C script" : nullptr};
-  else return (value);
+  if constexpr (std::is_same_v<Value, const char*>) {
+    return value ? value->c_str() : nullptr;
+  } else if constexpr (HasHint<Value>::value) {
+    // Transform updates retain Hint pointers after the host call returns.
+    return Value{value ? "C script" : nullptr};
+  } else {
+    return (value);
+  }
 }
 
 template <typename T>
 std::uint64_t writeResult(RiscvVm& vm, T value, std::uint64_t address) {
   using Value = Bare<T>;
   if constexpr (Optional<Value>::value) {
-    if (!value) return 0;
+    if (!value) {
+      return 0;
+    }
     if constexpr (std::is_same_v<typename Optional<Value>::Value, std::string>) {
-      if (value->size() > 4095) throw std::runtime_error("engine API result exceeds 4095 bytes");
-      if (address > std::numeric_limits<std::size_t>::max() - 8)
+      if (value->size() > 4095) {
+        throw std::runtime_error("engine API result exceeds 4095 bytes");
+      }
+      if (address > std::numeric_limits<std::size_t>::max() - 8) {
         throw std::runtime_error("invalid engine API result pointer");
+      }
       const auto buffer = read64(vm, address);
       const auto capacity = read64(vm, address + 8);
-      if (capacity > 4096) throw std::runtime_error("engine API result buffer exceeds 4096 bytes");
+      if (capacity > 4096) {
+        throw std::runtime_error("engine API result buffer exceeds 4096 bytes");
+      }
       if (capacity) {
         const auto count = std::min<std::size_t>(value->size(), capacity - 1);
         std::string text = value->substr(0, count);
         text.push_back('\0');
-        if (!vm.writeMemory(guestAddress(buffer), reinterpret_cast<const std::uint8_t*>(text.data()), text.size()))
+        if (!writeMemory(vm, guestAddress(buffer), reinterpret_cast<const std::uint8_t*>(text.data()), text.size())) {
           throw std::runtime_error("invalid engine API result pointer");
+        }
       }
       return (static_cast<std::uint64_t>(value->size()) << 1) | 1;
     } else {
@@ -191,13 +216,17 @@ std::uint64_t writeResult(RiscvVm& vm, T value, std::uint64_t address) {
     std::uint32_t parts[count] = {};
     parts[0] = floatBits(value.x);
     parts[1] = floatBits(value.y);
-    if constexpr (HasZ<Value>::value) parts[2] = floatBits(value.z);
-    if constexpr (HasW<Value>::value) parts[3] = floatBits(value.w);
+    if constexpr (HasZ<Value>::value) {
+      parts[2] = floatBits(value.z);
+    }
+    if constexpr (HasW<Value>::value) {
+      parts[3] = floatBits(value.w);
+    }
     std::uint8_t bytes[count * 4];
     for (std::size_t i = 0; i < count; ++i) {
       for (std::size_t j = 0; j < 4; ++j) bytes[i * 4 + j] = (parts[i] >> (j * 8)) & 0xff;
     }
-    if (!vm.writeMemory(guestAddress(address), bytes, sizeof(bytes))) {
+    if (!writeMemory(vm, guestAddress(address), bytes, sizeof(bytes))) {
       throw std::runtime_error("invalid engine API result pointer");
     }
     return 0;
@@ -208,8 +237,11 @@ std::uint64_t writeResult(RiscvVm& vm, T value, std::uint64_t address) {
 
 template <typename Result, typename... Args, std::size_t... Indices>
 std::uint64_t invoke(RiscvVm& vm, Result (*function)(Args...),
-                     const RiscvVm::GuestArguments& words, std::index_sequence<Indices...>) {
-  if (!function) throw std::runtime_error("engine API function is unavailable");
+                     const std::array<std::uint64_t, 6>& words,
+                     std::index_sequence<Indices...>) {
+  if (!function) {
+    throw std::runtime_error("engine API function is unavailable");
+  }
   std::tuple<Storage<Args>...> arguments{readArgument<Args>(vm, words[Indices])...};
   if constexpr (std::is_void_v<Result>) {
     function(asArgument<Args>(std::get<Indices>(arguments))...);
@@ -220,20 +252,25 @@ std::uint64_t invoke(RiscvVm& vm, Result (*function)(Args...),
 }
 
 template <typename Result, typename... Args>
-std::uint64_t invoke(RiscvVm& vm, Result (*function)(Args...), const RiscvVm::GuestArguments& words) {
+std::uint64_t invoke(RiscvVm& vm, Result (*function)(Args...),
+                     const std::array<std::uint64_t, 6>& words) {
   static_assert(sizeof...(Args) <= 5, "too many engine API arguments");
   return invoke(vm, function, words, std::index_sequence_for<Args...>{});
 }
 
 template <typename Value>
 std::pair<std::string, Value> readAttribute(RiscvVm& vm, std::uint64_t address) {
-  if (!address || address > std::numeric_limits<std::size_t>::max() - 31)
+  if (!address || address > std::numeric_limits<std::size_t>::max() - 31) {
     throw std::runtime_error("invalid object attribute pointer");
+  }
   std::uint8_t bytes[32];
-  if (!vm.readMemory(static_cast<std::size_t>(address), bytes, sizeof(bytes)))
+  if (!readMemory(vm, static_cast<std::size_t>(address), bytes, sizeof(bytes))) {
     throw std::runtime_error("invalid object attribute pointer");
+  }
   auto field = readString(vm, read64(vm, address));
-  if (field.empty()) throw std::runtime_error("object attribute field is empty");
+  if (field.empty()) {
+    throw std::runtime_error("object attribute field is empty");
+  }
   const auto type = read32(vm, address + 8);
   const auto value = address + 16;
   switch (type) {
@@ -262,8 +299,8 @@ std::pair<std::string, Value> readAttribute(RiscvVm& vm, std::uint64_t address) 
 // The API object and its engine resources must outlive the VM.
 template <typename Api>
 void bindEngineApi(RiscvVm& vm, Api& api) {
-  vm.setGuestDispatcher([&api](RiscvVm& guest, std::uint32_t id,
-                              const RiscvVm::GuestArguments& arguments) -> std::uint64_t {
+  vm.dispatcher = [&api](RiscvVm& guest, std::uint32_t id,
+                              const std::array<std::uint64_t, 6>& arguments) -> std::uint64_t {
     switch (id) {
     case 2: case 4: case 5: case 7: case 8:
     case 10: case 11: case 12: case 13: case 14: case 15:
@@ -272,24 +309,31 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
     case 40: case 41: case 42: case 43: case 44:
     case 53: case 54: case 56: case 69: case 72: case 74:
       if (!api.gameobjExists ||
-          !api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[0])))
+          !api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[0]))) {
         throw std::runtime_error("engine API object does not exist");
+      }
       break;
     default: break;
     }
     if (id == 8 || id == 40 || id == 41 || id == 42) {
-      if (!api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[1])))
+      if (!api.gameobjExists(detail::readArgument<std::int32_t>(guest, arguments[1]))) {
         throw std::runtime_error("engine API object does not exist");
+      }
     }
-    if (id == 15 && !detail::readArgument<bool>(guest, arguments[2]))
+    if (id == 15 && !detail::readArgument<bool>(guest, arguments[2])) {
       throw std::runtime_error("setting local object scale is not supported");
+    }
     switch (id) {
     case 70:
-      if (!api.sendNotifyMessage) throw std::runtime_error("engine API function is unavailable");
+      if (!api.sendNotifyMessage) {
+        throw std::runtime_error("engine API function is unavailable");
+      }
       api.sendNotifyMessage("alert", std::any(detail::readString(guest, arguments[0])));
       return 0;
     case 71:
-      if (!api.drawText) throw std::runtime_error("engine API function is unavailable");
+      if (!api.drawText) {
+        throw std::runtime_error("engine API function is unavailable");
+      }
       api.drawText(detail::readString(guest, arguments[0]),
                    detail::readArgument<float>(guest, arguments[1]),
                    detail::readArgument<float>(guest, arguments[2]),
@@ -298,15 +342,21 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
                    std::nullopt, std::nullopt, std::nullopt);
       return 0;
     case 73: {
-      if (!api.makeObjectAttr || !api.listScenes || !api.rootSceneId)
+      if (!api.makeObjectAttr || !api.listScenes || !api.rootSceneId) {
         throw std::runtime_error("engine API function is unavailable");
+      }
       const auto scene = detail::readArgument<std::int32_t>(guest, arguments[0]);
       const auto scenes = api.listScenes(std::nullopt);
-      if (scene != api.rootSceneId() && std::find(scenes.begin(), scenes.end(), scene) == scenes.end())
+      if (scene != api.rootSceneId() && std::find(scenes.begin(), scenes.end(), scene) == scenes.end()) {
         throw std::runtime_error("engine API scene does not exist");
+      }
       auto name = detail::readString(guest, arguments[1]);
-      if (name.empty()) throw std::runtime_error("object name is empty");
-      if (arguments[3] > 64) throw std::runtime_error("too many object attributes");
+      if (name.empty()) {
+        throw std::runtime_error("object name is empty");
+      }
+      if (arguments[3] > 64) {
+        throw std::runtime_error("too many object attributes");
+      }
       using Args = typename detail::FunctionArguments<decltype(api.makeObjectAttr)>::Types;
       using Attributes = detail::Bare<std::tuple_element_t<2, Args>>;
       using Submodels = detail::Bare<std::tuple_element_t<3, Args>>;
@@ -314,20 +364,23 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
       Attributes attributes{};
       const auto count = static_cast<std::size_t>(arguments[3]);
       const auto address = arguments[2];
-      if (count && (!address || address > std::numeric_limits<std::size_t>::max() - count * 32))
+      if (count && (!address || address > std::numeric_limits<std::size_t>::max() - count * 32)) {
         throw std::runtime_error("invalid object attribute pointer");
+      }
       for (std::size_t i = 0; i < count; ++i) {
         auto attribute = detail::readAttribute<Value>(guest, address + i * 32);
-        if (!attributes.attr.emplace(std::move(attribute)).second)
+        if (!attributes.attr.emplace(std::move(attribute)).second) {
           throw std::runtime_error("duplicate object attribute field");
+        }
       }
       Submodels submodels{};
       return detail::writeResult(guest, api.makeObjectAttr(scene, std::move(name),
                                                            attributes, submodels), 0);
     }
     case 75: {
-      if (!api.raycastClosestPoint)
+      if (!api.raycastClosestPoint) {
         throw std::runtime_error("engine API function is unavailable");
+      }
       const auto position = detail::readArgument<glm::vec3>(guest, arguments[0]);
       const auto direction = detail::readArgument<glm::quat>(guest, arguments[1]);
       const auto maxDistance = detail::readArgument<float>(guest, arguments[2]);
@@ -336,8 +389,9 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
                                  arguments[5]);
     }
     case 74: {
-      if (!api.setSingleGameObjectAttr)
+      if (!api.setSingleGameObjectAttr) {
         throw std::runtime_error("engine API function is unavailable");
+      }
       using Args = typename detail::FunctionArguments<decltype(api.setSingleGameObjectAttr)>::Types;
       using Value = detail::Bare<std::tuple_element_t<2, Args>>;
       auto attribute = detail::readAttribute<Value>(guest, arguments[1]);
@@ -360,7 +414,7 @@ void bindEngineApi(RiscvVm& vm, Api& api) {
 #undef MOD_BIND5
     default: throw std::runtime_error("unknown engine API function");
     }
-  });
+  };
 }
 
 } // namespace modengine::cvm
