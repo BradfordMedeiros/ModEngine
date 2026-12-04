@@ -55,7 +55,6 @@ endif()
 
 if (NOT BUILDTEST)
   file(GLOB_RECURSE source_list CONFIGURE_DEPENDS "${SRC_DIR}/*.cpp")
-  list(FILTER source_list EXCLUDE REGEX "/cvm/(tinycc_compiler|riscv_vm|script_runtime)\\.cpp$")
   add_executable(${PROJECT_NAME} ${source_list} ${additional_source_list})
 
 else()
@@ -390,9 +389,5 @@ target_include_directories(modengine_tcc PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}
 target_compile_definitions(modengine_tcc PRIVATE ONE_SOURCE=0)
 target_link_libraries(modengine_tcc PRIVATE ${CMAKE_DL_LIBS} m)
 
-add_library(modengine_tinyc_vm STATIC src/cvm/tinycc_compiler.cpp src/cvm/riscv_vm.cpp src/cvm/script_runtime.cpp)
-target_compile_features(modengine_tinyc_vm PUBLIC cxx_std_17)
-target_include_directories(modengine_tinyc_vm PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}" "${MODENGINE_CVM_BINARY_DIR}")
-target_link_libraries(modengine_tinyc_vm PRIVATE modengine_tcc riscv)
-
-target_link_libraries(${PROJECT_NAME} modengine_tinyc_vm)
+target_include_directories(${PROJECT_NAME} PRIVATE "${MODENGINE_TINYCC_SOURCE_DIR}" "${MODENGINE_CVM_BINARY_DIR}")
+target_link_libraries(${PROJECT_NAME} modengine_tcc riscv)
