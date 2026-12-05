@@ -191,20 +191,19 @@ std::optional<std::string> compileInput(const std::string& input, bool file, std
 
 } // namespace
 
+// Compiles provided source and returns the program into a string 
 std::optional<std::string> compile(const std::string& source, std::string& error) {
-  if (source.find('\0') != std::string::npos) {
-    error = "C source contains a NULL byte";
-    return std::nullopt;
-  }
   return compileInput(source, false, error);
 }
 
+// Compiles file and returns the compiled program into a string
 std::optional<std::string> compileSourceFile(const std::string& path, std::string& error) {
   return compileInput(path, true, error);
 }
 
-bool compileFile(const std::string& source, const std::string& output, std::string& error) {
-  const auto program = compileSourceFile(source, error);
+// Compiles file at path and writes the binary to output
+bool compileFile(const std::string& path, const std::string& output, std::string& error) {
+  const auto program = compileInput(path, true, error);
   if (!program) {
     return false;
   }

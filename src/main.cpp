@@ -1889,9 +1889,7 @@ int main(int argc, char* argv[]){
   const auto vmProgramPath = result["vm-program"].as<std::string>();
   if (!vmProgramPath.empty() || runCProgram){
     std::string error;
-    if (!modengine::cvm::startScripts(scriptRuntime, pluginApi, vmProgramPath,
-                                      std::move(runCProgram), result["vm-memory"].as<int>(),
-                                      std::cout, error)){
+    if (!modengine::cvm::startScripts(scriptRuntime, vmProgramPath, std::move(runCProgram), result["vm-memory"].as<int>(), std::cout, error)){
       std::cerr << error << std::endl;
       return 1;
     }

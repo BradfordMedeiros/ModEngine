@@ -10,6 +10,20 @@
 #include <ostream>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <array>
+#include <any>
+#include <cstring>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include "../cscript/cscript_binding.h"
+
 
 namespace modengine::scripting {
 
@@ -33,7 +47,6 @@ struct RiscvMachineDeleter {
 struct RiscvVm {
   std::unique_ptr<RiscvMachine, RiscvMachineDeleter> machine;
   std::ostream* output = nullptr;
-  std::function<std::uint64_t(RiscvVm&, std::uint32_t, const std::array<std::uint64_t, 6>&)> dispatcher;
   std::size_t memoryLimit = 0;
   std::size_t stackLimit = 0;
   std::vector<std::int32_t> stack;
