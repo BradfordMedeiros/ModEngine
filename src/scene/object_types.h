@@ -196,7 +196,8 @@ int renderObject(
   glm::mat4& proj,
   glm::mat4& view,
   const std::string& gameObjectShader,
-  std::function<GLint(const std::string&)> resolveShader
+  std::function<GLint(const std::string&)> resolveShader,
+  bool shadowPass
 );
 
 std::vector<std::pair<std::string, std::string>> getAdditionalFields(objid id, ObjectMapping& objectMapping, std::function<std::string(int)> getTextureName, std::function<void(std::string, std::string&)> saveFile, ObjTypeLookup& objtypeLookup);

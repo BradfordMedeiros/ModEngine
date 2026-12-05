@@ -41,6 +41,8 @@ uniform bool hasRoughnessTexture;
 uniform bool hasNormalTexture;
 uniform bool sky;
 uniform float shadowIntensity;
+uniform int shadowLightIndex;
+uniform vec2 shadowTexelSize;
 
 uniform vec2 textureOffset;
 uniform vec2 textureTiling;
@@ -152,6 +154,7 @@ float calcAttenutation(int lightNumber){
 }
 
 
+#include "./res/shaders/default/algorithms/shadow.glsl"
 #include "./res/shaders/default/algorithms/phong.glsl"
 
 uniform float time;
@@ -175,7 +178,6 @@ void main(){
     //UVCoords = vec4(TexCoord.x, TexCoord.y, textureid, 0);
     
 
-    vec3 shadowCoord = sshadowCoord.xyz * 0.5 + 0.5;
     vec2 offsetTexCoord = scrollWater(vec2(TexCoord.x, TexCoord.y), 0.01); 
     vec2 adjustedTexCoord = mod(offsetTexCoord * textureTiling, 1) * textureSize + textureOffset;
 
@@ -207,8 +209,6 @@ void main(){
       diffuseColor.b += 0.0001 * fresnel;
 
     }
-
-    float closestDepth = texture(lightDepthTexture, shadowCoord.xy).r;
 
     vec4 emissionColor = texture(emissionTexture, adjustedTexCoord);
     vec4 opacityColor = texture(opacityTexture, adjustedTexCoord);
@@ -246,12 +246,8 @@ void main(){
     vec4 color  = vec4(calculatePhongLight(normal, lightPosition, hasLight, visualizeVoxelLighting, lightRot), 1.0) * texColor;
 
 
-    bool inShadow = (shadowCoord.z - 0.00001) > closestDepth;
-    float shadowDelta = (enableShadows && inShadow) ? shadowIntensity : 1.0;
-
-
     if (enableLighting){
-      FragColor = (tint * ( calcWaveOffsetColor(FragPos) + vec4(color.xyz * shadowDelta, 0)));
+      FragColor = (tint * ( calcWaveOffsetColor(FragPos) + vec4(color.xyz, 0)));
     }else{
       FragColor = tint * texColor * 0;
     }
