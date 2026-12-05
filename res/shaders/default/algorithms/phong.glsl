@@ -1,14 +1,15 @@
 
 const float PI = 3.14159265359;
 
-vec3 calculatePhongLight(vec3 normal, out vec3 lightPos, out bool hasLight, bool visualizeLights, out mat4 lightRot){
+vec3 calculatePhongLight(vec3 normal, out vec3 lightPos, out bool hasLight, bool visualizeLights, out mat4 lightRot, out float shadowOcclusion, out vec3 shadowLoss){
   vec3 ambient = lookupAmbientLight();   
   vec3 totalDiffuse  = vec3(0, 0, 0);     
   vec3 totalSpecular = vec3(0, 0, 0);     
 
   int voxelLights[ $LIGHTS_PER_VOXEL ];
   getLights(voxelLights);
-  float visibility = shadowVisibility(normal);
+  float visibility = shadowVisibility(normal, shadowOcclusion);
+  shadowLoss = vec3(0.0);
 
   hasLight = false;
   for (int x = 0; x < $LIGHTS_PER_VOXEL; x++){
@@ -44,7 +45,12 @@ vec3 calculatePhongLight(vec3 normal, out vec3 lightPos, out bool hasLight, bool
     vec3 viewDir = normalize(cameraPosition - FragPos);
     vec3 reflectDir = reflect(-lightDir, normal);  
     vec3 specular = pow(max(dot(viewDir, reflectDir), 0.0), 32) * vec3(0.0, 0.0, 0.00);  
-    float attenuation = calcAttenutation(lightIndex) * (lightIndex == shadowLightIndex ? visibility : 1.0);
+    float baseAttenuation = calcAttenutation(lightIndex);
+    float attenuation = baseAttenuation * (lightIndex == shadowLightIndex ? visibility : 1.0);
+    if (shadowTintEnabled && lightIndex == shadowLightIndex){
+      vec3 contribution = (enableDiffuse ? diffuse : vec3(0.0)) + (enableSpecular ? specular : vec3(0.0));
+      shadowLoss += angleFactor * baseAttenuation * contribution * lightscolor[lightIndex] * (1.0 - visibility);
+    }
 
     totalDiffuse = totalDiffuse + angleFactor * (attenuation * diffuse * lightscolor[lightIndex]);
     totalSpecular = totalSpecular + angleFactor * (attenuation * specular * lightscolor[lightIndex]);
@@ -82,7 +88,12 @@ vec3 calculatePhongLight(vec3 normal, out vec3 lightPos, out bool hasLight, bool
       vec3 viewDir = normalize(cameraPosition - FragPos);
       vec3 reflectDir = reflect(-lightDir, normal);  
       vec3 specular = pow(max(dot(viewDir, reflectDir), 0.0), 32) * vec3(0.3, 0.3, 0.3);  
-      float attenuation = calcAttenutation(lightIndex) * (lightIndex == shadowLightIndex ? visibility : 1.0);
+      float baseAttenuation = calcAttenutation(lightIndex);
+      float attenuation = baseAttenuation * (lightIndex == shadowLightIndex ? visibility : 1.0);
+      if (shadowTintEnabled && lightIndex == shadowLightIndex){
+        vec3 contribution = (enableDiffuse ? diffuse : vec3(0.0)) + (enableSpecular ? specular : vec3(0.0));
+        shadowLoss += angleFactor * baseAttenuation * contribution * lightscolor[lightIndex] * (1.0 - visibility);
+      }
 
       totalDiffuse = totalDiffuse + angleFactor * (attenuation * diffuse * lightscolor[lightIndex]);
       totalSpecular = totalSpecular + angleFactor * (attenuation * specular * lightscolor[lightIndex]);      

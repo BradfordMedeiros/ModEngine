@@ -427,6 +427,36 @@ bool isShadowsEnabled(){
 void setShadowsEnabled(bool enabled){
   state.enableShadows = enabled;
 }
+float shadowIntensity(){
+  return state.shadowIntensity;
+}
+void setShadowIntensity(float value){
+  state.shadowIntensity = value;
+}
+bool isSoftShadowsEnabled(){
+  return state.softShadows;
+}
+void setSoftShadowsEnabled(bool enabled){
+  state.softShadows = enabled;
+}
+int shadowFilterRadius(){
+  return state.shadowFilterRadius;
+}
+void setShadowFilterRadius(int radius){
+  state.shadowFilterRadius = radius;
+}
+bool isShadowTintEnabled(){
+  return state.shadowTintEnabled;
+}
+void setShadowTintEnabled(bool enabled){
+  state.shadowTintEnabled = enabled;
+}
+glm::vec3 shadowTint(){
+  return state.shadowTint;
+}
+void setShadowTint(glm::vec3 value){
+  state.shadowTint = value;
+}
 bool isExposureEnabled(){
   return state.enableExposure;
 }

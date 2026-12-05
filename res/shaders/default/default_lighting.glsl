@@ -71,6 +71,10 @@ uniform bool enableSpecular;
 uniform bool visualizeVoxelLighting;
 
 uniform float shadowIntensity;
+uniform bool softShadows;
+uniform int shadowFilterRadius;
+uniform vec3 shadowTint;
+uniform bool shadowTintEnabled;
 uniform int shadowLightIndex;
 uniform vec2 shadowTexelSize;
 
@@ -227,7 +231,9 @@ void mainAlgorithm(out vec4 _fragColor, out vec3 _normal, vec2 extraUvOffset, ve
     bool hasLight = false;
 
     mat4 lightRot = mat4(1.f);
-    vec4 color  =  vec4(calculatePhongLight(normal, lightPosition, hasLight, visualizeVoxelLighting, lightRot), 1.0) * texColor;
+    float shadowOcclusion;
+    vec3 shadowLoss;
+    vec4 color  =  vec4(calculatePhongLight(normal, lightPosition, hasLight, visualizeVoxelLighting, lightRot, shadowOcclusion, shadowLoss), 1.0) * texColor;
 
     vec4 lightTex = lightstexindex[0];
     if (hasLight && lightTex.x > -1){
@@ -270,6 +276,7 @@ void mainAlgorithm(out vec4 _fragColor, out vec3 _normal, vec2 extraUvOffset, ve
       _fragColor = tint * texColor;
     }
 
+    float baseContribution = 1.0;
     if (hasCubemapTexture && cubemapReflection.x > 0.0){
       vec3 viewDirection = normalize(FragPos - cameraPosition);
       vec3 reflectionDirection = reflect(viewDirection, normal);
@@ -277,8 +284,15 @@ void mainAlgorithm(out vec4 _fragColor, out vec3 _normal, vec2 extraUvOffset, ve
       vec3 environmentColor = texture(cubemapTexture, environmentDirection).rgb;
       float fresnel = pow(1.0 - max(dot(normal, -viewDirection), 0.0), cubemapReflection.y);
       float reflectionAmount = cubemapReflection.x * mix(cubemapReflection.z, 1.0, fresnel);
-      float baseContribution = max(1.0 - reflectionAmount, 0.0);
+      baseContribution = max(1.0 - reflectionAmount, 0.0);
       _fragColor.rgb = (_fragColor.rgb * baseContribution) + (environmentColor * reflectionAmount);
+    }
+
+    if (enableLighting && shadowTintEnabled){
+      vec3 finalShadowLoss = shadowLoss * texColor.rgb * tint.rgb * baseContribution;
+      if (max(max(finalShadowLoss.r, finalShadowLoss.g), finalShadowLoss.b) > 0.0001){
+        _fragColor.rgb = mix(_fragColor.rgb, shadowTint, shadowOcclusion);
+      }
     }
 
     //if (useInstancing && instanceId > 0){

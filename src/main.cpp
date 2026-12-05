@@ -1028,7 +1028,16 @@ RenderContext shadowRenderContext(const LightInfo& light, glm::vec3 cameraPositi
     glm::vec3 toLight = glm::normalize(directionFromQuat(light.transform.rotation));
     glm::vec3 up = glm::abs(glm::dot(toLight, glm::vec3(0.f, 1.f, 0.f))) > 0.99f
       ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
-    lightView = glm::lookAt(cameraPosition + toLight * shadowRadius, cameraPosition, up);
+    glm::vec3 right = glm::normalize(glm::cross(-toLight, up));
+    glm::vec3 lightUp = glm::cross(right, -toLight);
+    float texelX = 2.f * shadowRadius / glm::max(1, state.resolution.x);
+    float texelY = 2.f * shadowRadius / glm::max(1, state.resolution.y);
+    float centerX = glm::dot(cameraPosition, right);
+    float centerY = glm::dot(cameraPosition, lightUp);
+    glm::vec3 shadowCenter = cameraPosition
+      + right * (glm::round(centerX / texelX) * texelX - centerX)
+      + lightUp * (glm::round(centerY / texelY) * texelY - centerY);
+    lightView = glm::lookAt(shadowCenter + toLight * shadowRadius, shadowCenter, up);
     lightProjection = glm::ortho<float>(-shadowRadius, shadowRadius, -shadowRadius, shadowRadius, 0.1f, 400.f);
   }else if (light.light.type == LIGHT_POINT){
     glm::vec3 towardCamera = cameraPosition - light.transform.position;

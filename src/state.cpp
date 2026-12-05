@@ -255,6 +255,10 @@ std::vector<ObjectStateMapping> mapping = {
   simpleBoolSerializer("voxellighting", "visualize", offsetof(engineState, visualizeVoxelLightingCells)),
   simpleBoolSerializer("shadows", "enabled", offsetof(engineState, enableShadows)),
   simpleFloatSerializer("shadows", "intensity", offsetof(engineState, shadowIntensity)),
+  simpleBoolSerializer("shadows", "soft", offsetof(engineState, softShadows)),
+  simpleIntSerializer("shadows", "filter-radius", offsetof(engineState, shadowFilterRadius)),
+  simpleBoolSerializer("shadows", "tint-enabled", offsetof(engineState, shadowTintEnabled)),
+  simpleVec3Serializer("shadows", "tint", offsetof(engineState, shadowTint)),
   simpleVec3Serializer("light", "amount", offsetof(engineState, ambient)),
   ObjectStateMapping{
     .attr = [](engineState& state, AttributeValue value, float now) -> void { 
@@ -459,6 +463,10 @@ engineState getDefaultState(unsigned int initialScreenWidth, unsigned int initia
     .enableAttenuation = true,
     .enableVoxelLighting = true,
     .visualizeVoxelLightingCells = false,
+    .softShadows = true,
+    .shadowFilterRadius = 1,
+    .shadowTintEnabled = false,
+    .shadowTint = glm::vec3(1.f, 0.f, 0.f),
 		.showBoneWeight = false,
   	.useBoneTransform = true,
   	.textureIndex = 0,

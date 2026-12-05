@@ -41,6 +41,10 @@ uniform bool hasRoughnessTexture;
 uniform bool hasNormalTexture;
 uniform bool sky;
 uniform float shadowIntensity;
+uniform bool softShadows;
+uniform int shadowFilterRadius;
+uniform vec3 shadowTint;
+uniform bool shadowTintEnabled;
 uniform int shadowLightIndex;
 uniform vec2 shadowTexelSize;
 
@@ -243,7 +247,9 @@ void main(){
     if (lightstexindex[0].x == 0){
       hasLight = true;
     }
-    vec4 color  = vec4(calculatePhongLight(normal, lightPosition, hasLight, visualizeVoxelLighting, lightRot), 1.0) * texColor;
+    float shadowOcclusion;
+    vec3 shadowLoss;
+    vec4 color  = vec4(calculatePhongLight(normal, lightPosition, hasLight, visualizeVoxelLighting, lightRot, shadowOcclusion, shadowLoss), 1.0) * texColor;
 
 
     if (enableLighting){
@@ -271,6 +277,13 @@ void main(){
       vec4 lightTextureColor = texture(lightTexture, uv) / (0.2 * distance(FragPos, lightPosition)) ;
   
       FragColor = FragColor + (lightTextureColor * 1.0);      
+    }
+
+    if (enableLighting && shadowTintEnabled){
+      vec3 finalShadowLoss = shadowLoss * texColor.rgb * tint.rgb;
+      if (max(max(finalShadowLoss.r, finalShadowLoss.g), finalShadowLoss.b) > 0.0001){
+        FragColor.rgb = mix(FragColor.rgb, shadowTint, shadowOcclusion);
+      }
     }
 
 

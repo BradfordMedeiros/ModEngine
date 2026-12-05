@@ -68,7 +68,7 @@ void initDefaultShader(unsigned int shader){
   	"ambientAmount", "bloomThreshold",
 	 	"bones[0]", "hasBones", "cameraPosition", "discardTexAmount", "emissionAmount", "enableAttenutation", "enableDiffuse",
 	 	"enableLighting", "enableShadows", "enableSpecular", "visualizeVoxelLighting",
- 		"model", "numlights", "shadowIntensity", "useBoneTransform",
+    "model", "numlights", "shadowIntensity", "softShadows", "shadowFilterRadius", "shadowTint", "shadowTintEnabled", "useBoneTransform",
     "hasCubemapTexture", "hasDiffuseTexture", "hasEmissionTexture", "hasNormalTexture", "hasOpacityTexture", "sky", "lightTexture",
     "lights[0]", "lightsangledelta[0]", "lightsatten[0]", "lightscoord[0]", "lightscolor[0]", "lightsdir[0]", "lightsdirmat[0]", "lightsisdir[0]", "lightstexindex[0]", "lightsmaxangle[0]", "voxelindexs2[0]", "voxelcellwidth", "voxelOffset", "defaultVoxelLight",
     "lightsprojview", "shadowLightIndex", "shadowTexelSize", "textureOffset", "textureSize", "textureTiling", "cubemapReflection", "tint", "projview", "realtime", "time",
@@ -224,6 +224,22 @@ void updateDefaultShaderPerFrame(unsigned int shader, std::vector<LightInfo>& li
   uniformData.push_back(UniformData {
     .name = "shadowIntensity",
     .value = state.shadowIntensity,
+  });
+  uniformData.push_back(UniformData {
+    .name = "softShadows",
+    .value = state.softShadows,
+  });
+  uniformData.push_back(UniformData {
+    .name = "shadowFilterRadius",
+    .value = state.shadowFilterRadius,
+  });
+  uniformData.push_back(UniformData {
+    .name = "shadowTint",
+    .value = state.shadowTint,
+  });
+  uniformData.push_back(UniformData {
+    .name = "shadowTintEnabled",
+    .value = state.shadowTintEnabled,
   });
   uniformData.push_back(UniformData {
     .name = "enableShadows",

@@ -68,6 +68,10 @@ struct engineState {
   bool visualizeVoxelLightingCells;
   bool enableShadows;
   float shadowIntensity;
+  bool softShadows;
+  int shadowFilterRadius;
+  bool shadowTintEnabled;
+  glm::vec3 shadowTint;
   bool showBoneWeight;
   bool useBoneTransform;
   int textureIndex;

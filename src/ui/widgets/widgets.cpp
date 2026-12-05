@@ -87,6 +87,35 @@ void renderRenderPanel(bool includePanel){
     if(oldValue != currValue){
       setShadowsEnabled(currValue);
     }
+    auto softShadows = isSoftShadowsEnabled();
+    if (ImGui::Checkbox("soft shadows", &softShadows)){
+      setSoftShadowsEnabled(softShadows);
+    }
+    auto radius = std::clamp(shadowFilterRadius(), 1, 4);
+    auto width = 2 * radius + 1;
+    auto sampleLabel = std::to_string(width * width) + " samples";
+    if (ImGui::SliderInt("shadow samples", &radius, 1, 4, sampleLabel.c_str(), ImGuiSliderFlags_NoInput)){
+      setShadowFilterRadius(radius);
+    }
+    if (ImGui::IsItemHovered()){
+      ImGui::SetTooltip("More samples widen and smooth the shadow edge");
+    }
+    auto intensity = shadowIntensity();
+    if (ImGui::SliderFloat("shadow intensity", &intensity, -1.0f, 2.0f)){
+      setShadowIntensity(intensity);
+    }
+    if (ImGui::IsItemHovered()){
+      ImGui::SetTooltip("Below 0 subtracts light; 1 = no shadow; above 1 brightens");
+    }
+    auto tintEnabled = isShadowTintEnabled();
+    if (ImGui::Checkbox("shadow color override", &tintEnabled)){
+      setShadowTintEnabled(tintEnabled);
+    }
+    auto tint = shadowTint();
+    float color[3] = {tint.r, tint.g, tint.b};
+    if (ImGui::ColorEdit3("shadow color", color)){
+      setShadowTint(glm::vec3(color[0], color[1], color[2]));
+    }
   }
   {
     auto currValue = isExposureEnabled();
