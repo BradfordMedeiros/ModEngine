@@ -9,6 +9,7 @@
 #include <utility>
 
 extern CustomApiBindings* mainApi;
+extern AdditionalVmSysCalls additionalVmSysCalls;
 
 namespace modengine::cvm {
 namespace detail {
@@ -328,6 +329,7 @@ void rejectSyscall(riscv::Machine<riscv::RISCV64>&, std::size_t) {
 }
 
 }
+
 
 std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments){
     auto& api = *mainApi;

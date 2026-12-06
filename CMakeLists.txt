@@ -356,11 +356,6 @@ add_subdirectory("${MODENGINE_LIBRISCV_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/librisc
 set(MODENGINE_CVM_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/cvm")
 file(MAKE_DIRECTORY "${MODENGINE_CVM_BINARY_DIR}")
 configure_file(src/cvm/config/tinycc_config.h.in "${MODENGINE_CVM_BINARY_DIR}/config.h" COPYONLY)
-set(MODENGINE_GUEST_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/cvm/include")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${MODENGINE_GUEST_INCLUDE_DIR}/modengine.h")
-file(READ "${MODENGINE_GUEST_INCLUDE_DIR}/modengine.h" MODENGINE_GUEST_HEADER)
-configure_file(src/cvm/config/embedded_api.h.in "${MODENGINE_CVM_BINARY_DIR}/embedded_api.h" @ONLY)
 
 add_executable(modengine_tcc_predefs "${MODENGINE_TINYCC_SOURCE_DIR}/conftest.c")
 target_compile_definitions(modengine_tcc_predefs PRIVATE C2STR)

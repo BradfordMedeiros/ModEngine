@@ -1,17 +1,24 @@
 #include "tinycc_compiler.h"
-#include "embedded_api.h"
 
 #include <libtcc.h>
 #include <unistd.h>
 
-#include <array>
+#include "../package.h"
+#include "../resources.h"
+
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+extern AdditionalVmSysCalls additionalVmSysCalls;
 
 namespace modengine::cvm::tinycc {
 namespace {
@@ -112,28 +119,58 @@ struct TemporaryDirectory {
     if (path.empty()) {
       return;
     }
-    std::remove((path + "/program").c_str());
-    std::remove((path + "/modengine.h").c_str());
-    rmdir(path.c_str());
+    std::error_code error;
+    std::filesystem::remove_all(path, error);
+    if (error) {
+      std::fprintf(stderr, "could not clean up temporary directory %s: %s\n", path.c_str(), error.message().c_str());
+    }
   }
 };
+
+struct GuestHeader {
+  std::string fileName;
+  std::string contents;
+};
+
 
 std::optional<std::string> compileInput(const std::string& input, bool file, std::string& error){
   static std::mutex compilerMutex;
   std::lock_guard<std::mutex> lock(compilerMutex);
   error.clear();
-  std::array<char, 32> name{};
-  std::strcpy(name.data(), "/tmp/modengine-tcc-XXXXXX");
-  if (!mkdtemp(name.data())) {
-    error = std::string("could not create temporary directory: ") + std::strerror(errno);
+  std::error_code tempPathError;
+  const auto tempPath = std::filesystem::temp_directory_path(tempPathError);
+  if (tempPathError) {
+    error = "could not locate temporary directory: " + tempPathError.message();
     return std::nullopt;
   }
-  TemporaryDirectory directory{std::string(name.data())};
-  {
-    std::ofstream header(directory.path + "/modengine.h", std::ios::binary);
-    header << modengineGuestHeader;
-    if (!header) {
-      error = "could not write C API header";
+  std::string name = (tempPath / "modengine-tcc-XXXXXX").string();
+  if (!mkdtemp(name.data())) {
+    error = std::string("could not create temporary directory in ") + tempPath.string() + ": " + std::strerror(errno);
+    return std::nullopt;
+  }
+  TemporaryDirectory directory{std::move(name)};
+  const std::string guestApiHeaderPath = resources::CVM_GUEST_API_HEADER;
+  const auto guestApiHeader = readFileOrPackage(guestApiHeaderPath);
+  const auto guestApiHeaderName = std::filesystem::path(guestApiHeaderPath).filename().string();
+  if (guestApiHeader.empty() || guestApiHeaderName.empty()) {
+    error = "could not load guest C API header: " + guestApiHeaderPath;
+    return std::nullopt;
+  }
+
+  std::vector<GuestHeader> headers = {
+    GuestHeader { .fileName = guestApiHeaderName, .contents = guestApiHeader },
+  };
+  if (!additionalVmSysCalls.header.empty()) {
+    static auto headerName =  std::filesystem::path(additionalVmSysCalls.header).filename().string();
+    static auto headerContents = readFileOrPackage(additionalVmSysCalls.header);
+    headers.push_back(GuestHeader { .fileName = headerName, .contents = headerContents });
+  }
+
+  for (const auto& header : headers) {
+    std::ofstream output(directory.path + "/" + header.fileName, std::ios::binary);
+    output << header.contents;
+    if (!output) {
+      error = "could not write C API header " + header.fileName;
       return std::nullopt;
     }
   }

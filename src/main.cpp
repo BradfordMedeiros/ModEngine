@@ -125,6 +125,9 @@ std::vector<CScriptBinding> bindings;
 std::optional<CompileMapFns> compileFns;
 std::vector<std::string> installedMods;
 
+AdditionalVmSysCalls additionalVmSysCalls;
+
+
 
 std::unordered_map<std::string, std::string>& getTemplateValues(){
   static std::unordered_map<std::string, std::string> templateValues {
@@ -1881,6 +1884,10 @@ int main(int argc, char* argv[]){
     for (auto userBinding : userBindings){
       pluginBindings.push_back(userBinding);
     }
+  #endif
+
+  #ifdef ADDITIONAL_SRC_HEADER
+    additionalVmSysCalls = getAdditionalVmSysCalls();
   #endif
 
   registerAllBindings(pluginBindings);

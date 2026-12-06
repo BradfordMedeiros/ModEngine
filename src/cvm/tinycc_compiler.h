@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include "./riscv_vm.h"
 
 namespace modengine::cvm::tinycc {
 

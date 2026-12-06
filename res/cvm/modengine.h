@@ -1,3 +1,4 @@
+/* Guest C API header loaded as a runtime resource. */
 #ifndef MODENGINE_C_API_H
 #define MODENGINE_C_API_H
 

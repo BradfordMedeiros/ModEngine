@@ -65,6 +65,15 @@ void resume(RiscvVm& vm);
 bool readMemory(const RiscvVm& vm, std::size_t address, std::uint8_t* destination, std::size_t size);
 bool writeMemory(RiscvVm& vm, std::size_t address, const std::uint8_t* source, std::size_t size);
 
+
+
+
 } // namespace modengine::cvm
+
+struct AdditionalVmSysCalls {
+  std::string header;
+  std::function<std::uint64_t(modengine::cvm::RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments)> dispatchVmSyscalls;
+};
+
 
 #endif
