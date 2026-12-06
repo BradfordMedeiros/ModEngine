@@ -73,6 +73,12 @@ inline std::uint32_t floatBits(float value) {
   return result;
 }
 
+inline void store32(std::uint8_t* bytes, std::uint32_t value) {
+  for (std::size_t i = 0; i < 4; ++i) {
+    bytes[i] = static_cast<std::uint8_t>(value >> (i * 8));
+  }
+}
+
 std::int32_t readInt32(std::uint64_t word) {
   const auto bits = static_cast<std::uint32_t>(word);
   std::int32_t value;
@@ -628,6 +634,47 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
                                   attribute.first.c_str(), std::move(attribute.second));
       return 0;
     }
+    case 75: {
+      const auto hits = api.raycast(
+          detail::readVec3(guest, arguments[0]),
+          detail::readQuat(guest, arguments[1]),
+          detail::readFloat(arguments[2]),
+          detail::readOptionalInt(guest, arguments[3]));
+      const auto capacity = detail::readUInt32(arguments[5]);
+      const auto count = std::min(hits.size(), static_cast<std::size_t>(capacity));
+      constexpr std::size_t hitSize = 36;
+      if (count) {
+        if (count > std::numeric_limits<std::size_t>::max() / hitSize) {
+          throw std::runtime_error("raycast result is too large");
+        }
+        std::vector<std::uint8_t> bytes(count * hitSize);
+        for (std::size_t i = 0; i < count; ++i) {
+          auto* hit = bytes.data() + i * hitSize;
+          detail::store32(hit, static_cast<std::uint32_t>(hits[i].id));
+          detail::store32(hit + 4, static_cast<std::uint32_t>(hits[i].mask));
+          detail::store32(hit + 8, detail::floatBits(hits[i].point.x));
+          detail::store32(hit + 12, detail::floatBits(hits[i].point.y));
+          detail::store32(hit + 16, detail::floatBits(hits[i].point.z));
+          detail::store32(hit + 20, detail::floatBits(hits[i].normal.x));
+          detail::store32(hit + 24, detail::floatBits(hits[i].normal.y));
+          detail::store32(hit + 28, detail::floatBits(hits[i].normal.z));
+          detail::store32(hit + 32, detail::floatBits(hits[i].normal.w));
+        }
+        if (!writeMemory(guest, detail::guestAddress(arguments[4]), bytes.data(),
+                         bytes.size())) {
+          throw std::runtime_error("invalid engine API raycast result pointer");
+        }
+      }
+      return detail::writeResult(guest, static_cast<unsigned int>(count), 0);
+    }
+    case 76:
+      return detail::writeResult(
+          guest,
+          api.drawLine(detail::readVec3(guest, arguments[0]),
+                       detail::readVec3(guest, arguments[1]), false, -1,
+                       detail::readVec4(guest, arguments[2]), std::nullopt,
+                       std::nullopt),
+          0);
     default: 
       return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
     }

@@ -6,9 +6,16 @@ typedef struct { float x, y; } mod_vec2;
 typedef struct { float x, y, z; } mod_vec3;
 typedef struct { float x, y, z, w; } mod_vec4;
 typedef struct { float x, y, z, w; } mod_quat;
-typedef struct { int present, value; } mod_optional_int;
+typedef struct { int present; int value; } mod_optional_int;
 typedef struct { int present; unsigned int value; } mod_optional_uint;
 typedef struct { int present; float value; } mod_optional_float;
+typedef struct {
+  int id;
+  int mask;
+  mod_vec3 point;
+  mod_quat normal;
+} mod_raycast_hit;
+typedef char mod_raycast_hit_layout_check[sizeof(mod_raycast_hit) == 36 ? 1 : -1];
 
 void modprint(const char *format, ...);
 
@@ -98,11 +105,11 @@ static void mod_removeByGroupId(int a) {
   (void)mod_api_call(6, mod_args);
 }
 
-static mod_optional_int mod_getParent(int a) {
+static void mod_getParent(mod_optional_int *mod_result, int a) {
   unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
   unsigned long mod_word = mod_api_call(7, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static void mod_makeParent(int a, int b) {
@@ -110,11 +117,11 @@ static void mod_makeParent(int a, int b) {
   (void)mod_api_call(8, mod_args);
 }
 
-static mod_optional_int mod_getGameObjectByName(const char *a, int b) {
+static void mod_getGameObjectByName(mod_optional_int *mod_result, const char *a, int b) {
   unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b};
   unsigned long mod_word = mod_api_call(9, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static void mod_getGameObjectPos(mod_vec3 *mod_result, int a, int b, const char *c) {
@@ -246,11 +253,11 @@ static void mod_clearAnimationPose(int a) {
   (void)mod_api_call(33, mod_args);
 }
 
-static mod_optional_float mod_animationLength(int a, const char *b) {
+static void mod_animationLength(mod_optional_float *mod_result, int a, const char *b) {
   unsigned long mod_args[6] = {(unsigned long)(unsigned int)a, (unsigned long)b};
   unsigned long mod_word = mod_api_call(34, mod_args);
-  mod_optional_float result = {(int)(mod_word & 1), mod_api_float_value((unsigned int)(mod_word >> 1))};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = mod_api_float_value((unsigned int)(mod_word >> 1));
 }
 
 static void mod_stopClipById(int a) {
@@ -296,18 +303,18 @@ static void mod_createHingeConstraint(int a, int b) {
   (void)mod_api_call(42, mod_args);
 }
 
-static mod_optional_int mod_physicsLayer(int a) {
+static void mod_physicsLayer(mod_optional_int *mod_result, int a) {
   unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
   unsigned long mod_word = mod_api_call(43, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
-static mod_optional_int mod_prefabId(int a) {
+static void mod_prefabId(mod_optional_int *mod_result, int a) {
   unsigned long mod_args[6] = {(unsigned long)(unsigned int)a};
   unsigned long mod_word = mod_api_call(44, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static void mod_setGlobalLight(int a) {
@@ -360,11 +367,11 @@ static void mod_setSoundVolume(int a, const float *b) {
   (void)mod_api_call(54, mod_args);
 }
 
-static mod_optional_int mod_getClipByName(const char *a, int b) {
+static void mod_getClipByName(mod_optional_int *mod_result, const char *a, int b) {
   unsigned long mod_args[6] = {(unsigned long)a, (unsigned long)(unsigned int)b};
   unsigned long mod_word = mod_api_call(55, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static void mod_playClipById(int a, const float *b) {
@@ -382,11 +389,11 @@ static void mod_playClip(const char *a, int b, const float *c) {
   (void)mod_api_call(58, mod_args);
 }
 
-static mod_optional_int mod_getActiveCamera(const int *a) {
+static void mod_getActiveCamera(mod_optional_int *mod_result, const int *a) {
   unsigned long mod_args[6] = {(unsigned long)a};
   unsigned long mod_word = mod_api_call(59, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static void mod_setActiveCamera(const int *a, const int *b) {
@@ -394,11 +401,11 @@ static void mod_setActiveCamera(const int *a, const int *b) {
   (void)mod_api_call(60, mod_args);
 }
 
-static mod_optional_int mod_getMainOctreeId(void) {
+static void mod_getMainOctreeId(mod_optional_int *mod_result) {
   unsigned long mod_args[6] = {0};
   unsigned long mod_word = mod_api_call(61, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static void mod_setVoxelLighting(int a, const mod_vec3 *b) {
@@ -406,11 +413,11 @@ static void mod_setVoxelLighting(int a, const mod_vec3 *b) {
   (void)mod_api_call(62, mod_args);
 }
 
-static mod_optional_int mod_sceneIdByName(const char *a) {
+static void mod_sceneIdByName(mod_optional_int *mod_result, const char *a) {
   unsigned long mod_args[6] = {(unsigned long)a};
   unsigned long mod_word = mod_api_call(63, mod_args);
-  mod_optional_int result = {(int)(mod_word & 1), (int)(unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (int)(unsigned int)(mod_word >> 1);
 }
 
 static int mod_sceneNameById(char *mod_buffer, unsigned long mod_capacity, int a) {
@@ -429,18 +436,18 @@ static int mod_getGameObjNameForId(char *mod_buffer, unsigned long mod_capacity,
   return (mod_word & 1) ? (int)(mod_word >> 1) : -1;
 }
 
-static mod_optional_uint mod_shaderByName(const char *a) {
+static void mod_shaderByName(mod_optional_uint *mod_result, const char *a) {
   unsigned long mod_args[6] = {(unsigned long)a};
   unsigned long mod_word = mod_api_call(66, mod_args);
-  mod_optional_uint result = {(int)(mod_word & 1), (unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (unsigned int)(mod_word >> 1);
 }
 
-static mod_optional_uint mod_getTextureSamplerId(const char *a) {
+static void mod_getTextureSamplerId(mod_optional_uint *mod_result, const char *a) {
   unsigned long mod_args[6] = {(unsigned long)a};
   unsigned long mod_word = mod_api_call(67, mod_args);
-  mod_optional_uint result = {(int)(mod_word & 1), (unsigned int)(mod_word >> 1)};
-  return result;
+  mod_result->present = (int)(mod_word & 1);
+  mod_result->value = (unsigned int)(mod_word >> 1);
 }
 
 static void mod_getTextureSize(mod_vec2 *mod_result, const char *a) {
@@ -504,17 +511,34 @@ static void mod_attr_vec4(mod_attribute *attr, const char *field, const mod_vec4
   attr->value.vector[2] = value->z; attr->value.vector[3] = value->w;
 }
 
-static mod_optional_int mod_makeObject(int scene, const char *name,
+static void mod_makeObject(mod_optional_int *mod_result, int scene, const char *name,
                                        const mod_attribute *attributes, unsigned int count) {
   unsigned long args[6] = {(unsigned long)(unsigned int)scene, (unsigned long)name,
                            (unsigned long)attributes, count};
   unsigned long word = mod_api_call(73, args);
-  mod_optional_int result = {(int)(word & 1), (int)(unsigned int)(word >> 1)};
-  return result;
+  mod_result->present = (int)(word & 1);
+  mod_result->value = (int)(unsigned int)(word >> 1);
 }
 static void mod_setObjectAttr(int id, const mod_attribute *attribute) {
   unsigned long args[6] = {(unsigned long)(unsigned int)id, (unsigned long)attribute};
   (void)mod_api_call(74, args);
+}
+
+// Writes up to capacity hits and returns the number written.
+static unsigned int mod_raycast(mod_raycast_hit *mod_results, unsigned int capacity,
+                                const mod_vec3 *position, const mod_quat *direction,
+                                float max_distance, const int *mask) {
+  unsigned long args[6] = {(unsigned long)position, (unsigned long)direction,
+                           mod_api_float_bits(max_distance), (unsigned long)mask,
+                           (unsigned long)mod_results, capacity};
+  return (unsigned int)mod_api_call(75, args);
+}
+
+static int mod_drawLine(const mod_vec3 *from, const mod_vec3 *to,
+                        const mod_vec4 *color) {
+  unsigned long args[6] = {(unsigned long)from, (unsigned long)to,
+                           (unsigned long)color};
+  return (int)(unsigned int)mod_api_call(76, args);
 }
 
 #endif
