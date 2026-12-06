@@ -22,6 +22,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <glm/vec3.hpp>
 #include "../cscript/cscript_binding.h"
 
 
@@ -57,6 +58,18 @@ struct RiscvVm {
   bool suspendRequested = false;
   bool yieldRequested = false;
 };
+
+namespace detail {
+
+std::size_t guestAddress(std::uint64_t address);
+std::int32_t readInt32(std::uint64_t word);
+std::string readString(RiscvVm& vm, std::uint64_t address);
+std::uint64_t writeResult(RiscvVm& vm, std::int32_t value, std::uint64_t address);
+std::uint64_t writeResult(RiscvVm& vm, std::optional<std::int32_t> value, std::uint64_t address);
+std::uint64_t writeResult(RiscvVm& vm, std::optional<glm::vec3> value, std::uint64_t address);
+std::uint64_t writeResult(RiscvVm& vm, std::optional<std::string> value, std::uint64_t address);
+
+} // namespace detail
 
 void init(RiscvVm& vm, std::string program, std::ostream& output, scripting::VmLimits limits = {});
 scripting::RunResult run(RiscvVm& vm, std::uint64_t fuel);

@@ -14,7 +14,7 @@ extern AdditionalVmSysCalls additionalVmSysCalls;
 namespace modengine::cvm {
 namespace detail {
 
-inline std::size_t guestAddress(std::uint64_t address) {
+std::size_t guestAddress(std::uint64_t address) {
   if (!address || address > std::numeric_limits<std::size_t>::max()) {
     throw std::runtime_error("invalid engine API pointer");
   }
@@ -41,7 +41,7 @@ inline std::uint64_t read64(RiscvVm& vm, std::uint64_t address) {
   return value;
 }
 
-inline std::string readString(RiscvVm& vm, std::uint64_t address) {
+std::string readString(RiscvVm& vm, std::uint64_t address) {
   guestAddress(address);
   std::string result;
   for (std::size_t i = 0; i < 4096; ++i) {
@@ -73,7 +73,7 @@ inline std::uint32_t floatBits(float value) {
   return result;
 }
 
-inline std::int32_t readInt32(std::uint64_t word) {
+std::int32_t readInt32(std::uint64_t word) {
   const auto bits = static_cast<std::uint32_t>(word);
   std::int32_t value;
   std::memcpy(&value, &bits, sizeof(value));
@@ -183,7 +183,7 @@ inline std::uint64_t writeResult(RiscvVm&, bool value, std::uint64_t) {
   return value ? 1 : 0;
 }
 
-inline std::uint64_t writeResult(RiscvVm&, std::int32_t value, std::uint64_t) {
+std::uint64_t writeResult(RiscvVm&, std::int32_t value, std::uint64_t) {
   std::uint32_t bits;
   std::memcpy(&bits, &value, sizeof(bits));
   return bits;
@@ -230,8 +230,8 @@ inline std::uint64_t writeResult(RiscvVm& vm, glm::quat value,
   return writeFloatComponents(vm, components, 4, address);
 }
 
-inline std::uint64_t writeResult(RiscvVm& vm, std::optional<std::int32_t> value,
-                                 std::uint64_t address) {
+std::uint64_t writeResult(RiscvVm& vm, std::optional<std::int32_t> value,
+                          std::uint64_t address) {
   return value ? encodeOptionalResult(writeResult(vm, *value, address)) : 0;
 }
 
@@ -245,8 +245,12 @@ inline std::uint64_t writeResult(RiscvVm& vm, std::optional<float> value,
   return value ? encodeOptionalResult(writeResult(vm, *value, address)) : 0;
 }
 
-inline std::uint64_t writeResult(RiscvVm& vm, std::optional<std::string> value,
-                                 std::uint64_t address) {
+std::uint64_t writeResult(RiscvVm& vm, std::optional<glm::vec3> value,
+                          std::uint64_t address) {
+  return value ? encodeOptionalResult(writeResult(vm, *value, address)) : 0;
+}
+
+std::uint64_t writeResult(RiscvVm& vm, std::optional<std::string> value, std::uint64_t address) {
   if (!value) {
     return 0;
   }
