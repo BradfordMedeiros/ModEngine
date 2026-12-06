@@ -625,7 +625,8 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
                                   attribute.first.c_str(), std::move(attribute.second));
       return 0;
     }
-    default: throw std::runtime_error("unknown engine API function");
+    default: 
+      return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
     }
 }
 

@@ -72,7 +72,12 @@ bool writeMemory(RiscvVm& vm, std::size_t address, const std::uint8_t* source, s
 
 struct AdditionalVmSysCalls {
   std::string header;
-  std::function<std::uint64_t(modengine::cvm::RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments)> dispatchVmSyscalls;
+  std::function<std::uint64_t(modengine::cvm::RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments)> dispatchVmSyscalls = [](
+    modengine::cvm::RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments
+  ) -> std::uint64_t {
+    throw std::runtime_error("AdditionalVmSysCalls unknown engine API function");
+    return 0;
+  };
 };
 
 
