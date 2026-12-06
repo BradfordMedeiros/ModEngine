@@ -331,9 +331,6 @@ void rejectSyscall(riscv::Machine<riscv::RISCV64>&, std::size_t) {
 
 std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::array<std::uint64_t, 6>& arguments){
     auto& api = *mainApi;
-    if (id == 15 && !detail::readBool(arguments[2])) {
-      throw std::runtime_error("setting local object scale is not supported");
-    }
     switch (id) {
     case 1:
       return detail::writeResult(guest, api.rootSceneId(), arguments[5]);
@@ -471,20 +468,16 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
     case 38:
       return detail::writeResult(guest, api.currentFrame(), arguments[5]);
     case 39:
-      api.setParticleState(detail::readInt32(arguments[0]),
-          detail::readBool(arguments[1]));
+      api.setParticleState(detail::readInt32(arguments[0]), detail::readBool(arguments[1]));
       return 0;
     case 40:
-      api.createFixedConstraint(detail::readInt32(arguments[0]),
-          detail::readInt32(arguments[1]));
+      api.createFixedConstraint(detail::readInt32(arguments[0]), detail::readInt32(arguments[1]));
       return 0;
     case 41:
-      api.createPointConstraint(detail::readInt32(arguments[0]),
-          detail::readInt32(arguments[1]));
+      api.createPointConstraint(detail::readInt32(arguments[0]), detail::readInt32(arguments[1]));
       return 0;
     case 42:
-      api.createHingeConstraint(detail::readInt32(arguments[0]),
-          detail::readInt32(arguments[1]));
+      api.createHingeConstraint(detail::readInt32(arguments[0]), detail::readInt32(arguments[1]));
       return 0;
     case 43:
       return detail::writeResult(guest, api.physicsLayer(detail::readInt32(arguments[0])), arguments[5]);
