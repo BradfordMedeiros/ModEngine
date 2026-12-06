@@ -1332,6 +1332,10 @@ int main(int argc, char* argv[]){
   auto dataPtr = newArgv.data();
   const auto result = cxxoption.parse(newArgc, dataPtr);
 
+  #ifdef ADDITIONAL_SRC_HEADER
+    additionalVmSysCalls = getAdditionalVmSysCalls();
+  #endif
+    
   const auto runCPath = result["run-c"].as<std::string>();
   std::optional<std::string> runCProgram;
   if (!runCPath.empty()){
@@ -1884,10 +1888,6 @@ int main(int argc, char* argv[]){
     for (auto userBinding : userBindings){
       pluginBindings.push_back(userBinding);
     }
-  #endif
-
-  #ifdef ADDITIONAL_SRC_HEADER
-    additionalVmSysCalls = getAdditionalVmSysCalls();
   #endif
 
   registerAllBindings(pluginBindings);

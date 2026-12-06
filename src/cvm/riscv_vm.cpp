@@ -108,7 +108,7 @@ inline glm::vec2 readVec2(RiscvVm& vm, std::uint64_t address) {
                    fromFloatBits(read32(vm, address + 4)));
 }
 
-inline glm::vec3 readVec3(RiscvVm& vm, std::uint64_t address) {
+glm::vec3 readVec3(RiscvVm& vm, std::uint64_t address) {
   validateVectorAddress(address, 3);
   return glm::vec3(fromFloatBits(read32(vm, address)),
                    fromFloatBits(read32(vm, address + 4)),
@@ -230,8 +230,7 @@ inline std::uint64_t writeResult(RiscvVm& vm, glm::quat value,
   return writeFloatComponents(vm, components, 4, address);
 }
 
-std::uint64_t writeResult(RiscvVm& vm, std::optional<std::int32_t> value,
-                          std::uint64_t address) {
+std::uint64_t writeResult(RiscvVm& vm, std::optional<std::int32_t> value, std::uint64_t address) {
   return value ? encodeOptionalResult(writeResult(vm, *value, address)) : 0;
 }
 

@@ -63,6 +63,7 @@ namespace detail {
 
 std::size_t guestAddress(std::uint64_t address);
 std::int32_t readInt32(std::uint64_t word);
+glm::vec3 readVec3(RiscvVm& vm, std::uint64_t address);
 std::string readString(RiscvVm& vm, std::uint64_t address);
 std::uint64_t writeResult(RiscvVm& vm, std::int32_t value, std::uint64_t address);
 std::uint64_t writeResult(RiscvVm& vm, std::optional<std::int32_t> value, std::uint64_t address);
