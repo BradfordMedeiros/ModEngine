@@ -31,7 +31,7 @@ void assertWithBacktrace(bool isTrue, std::string message);
 void assertWithBacktraceWarn(bool isTrue, std::string message);
 void assertTodo(std::string message);
 
-#define MODDEBUG
+//#define MODDEBUG
 
 #ifdef MODDEBUG
   #define modassert(m,x) do { if(!(m)) { assertWithBacktrace(m, x); } } while(0) ;  // the while loop thing is just for sanitization purposes of syntax.  

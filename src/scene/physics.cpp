@@ -329,22 +329,38 @@ glm::vec3 getPosition(btRigidBody* body){
   return btToGlm(body -> getWorldTransform().getOrigin());
 }
 void setPosition(btRigidBody* rigid, glm::vec3 pos){
-  btTransform transform; 
-  rigid -> getMotionState() -> getWorldTransform(transform);
+  btTransform transform = rigid -> getWorldTransform();
   transform.setOrigin(glmToBt(pos));
-  rigid -> getMotionState() -> setWorldTransform(transform);
   rigid -> setWorldTransform(transform);
+  btTransform motionTransform;
+  rigid -> getMotionState() -> getWorldTransform(motionTransform);
+  motionTransform.setOrigin(glmToBt(pos));
+  rigid -> getMotionState() -> setWorldTransform(motionTransform);
+  if (!rigid -> isStaticOrKinematicObject()){
+    btTransform interpolationTransform = rigid -> getInterpolationWorldTransform();
+    interpolationTransform.setOrigin(glmToBt(pos));
+    rigid -> setInterpolationWorldTransform(interpolationTransform);
+    rigid -> setInterpolationLinearVelocity(btVector3(0.f, 0.f, 0.f));
+  }
   rigid -> activate(true); 
 }
 glm::quat getRotation(btRigidBody* body){
   return btToGlm(body -> getWorldTransform().getRotation());
 }
 void setRotation(btRigidBody* body, glm::quat rotation){
-  btTransform transform; 
-  body -> getMotionState() -> getWorldTransform(transform);
+  btTransform transform = body -> getWorldTransform();
   transform.setRotation(glmToBt(rotation));
-  body -> getMotionState() -> setWorldTransform(transform);
   body -> setWorldTransform(transform);
+  btTransform motionTransform;
+  body -> getMotionState() -> getWorldTransform(motionTransform);
+  motionTransform.setRotation(glmToBt(rotation));
+  body -> getMotionState() -> setWorldTransform(motionTransform);
+  if (!body -> isStaticOrKinematicObject()){
+    btTransform interpolationTransform = body -> getInterpolationWorldTransform();
+    interpolationTransform.setRotation(glmToBt(rotation));
+    body -> setInterpolationWorldTransform(interpolationTransform);
+    body -> setInterpolationAngularVelocity(btVector3(0.f, 0.f, 0.f));
+  }
 }
 void setScale(physicsEnv& env, btRigidBody* body, float width, float height, float depth){
   body -> getCollisionShape() -> setLocalScaling(btVector3(width, height, depth));
@@ -396,14 +412,61 @@ void checkCollisions(physicsEnv& env){
   env.collisionCache.onObjectsCollide(collisionPairs);
 }
 
+
+void logLargeTimestep(float timestep){
+  if (timestep > 0.05f){
+    modlog(  "physics", "large timestep: " + std::to_string(timestep) + " seconds");
+  }
+}
+
+void drawPhysicsDebug(physicsEnv& env){
+  auto world = env.dynamicsWorld;
+  auto drawer = world -> getDebugDrawer();
+  int mode = drawer -> getDebugMode();
+  if (!(mode & btIDebugDraw::DBG_DrawWireframe)){
+    world -> debugDrawWorld();
+    return;
+  }
+
+  drawer -> setDebugMode(mode & ~btIDebugDraw::DBG_DrawWireframe);
+  world -> debugDrawWorld();
+  drawer -> setDebugMode(mode);
+
+  auto colors = drawer -> getDefaultColors();
+  for (int i = 0; i < world -> getNumCollisionObjects(); i++){
+    auto object = world -> getCollisionObjectArray()[i];
+    if (object -> getCollisionFlags() & btCollisionObject::CF_DISABLE_VISUALIZE_OBJECT){
+      continue;
+    }
+
+    btVector3 color(0.4f, 0.4f, 0.4f);
+    switch (object -> getActivationState()){
+      case ACTIVE_TAG: color = colors.m_activeObject; break;
+      case ISLAND_SLEEPING: color = colors.m_deactivatedObject; break;
+      case WANTS_DEACTIVATION: color = colors.m_wantsDeactivationObject; break;
+      case DISABLE_DEACTIVATION: color = colors.m_disabledDeactivationObject; break;
+      case DISABLE_SIMULATION: color = colors.m_disabledSimulationObject; break;
+    }
+    object -> getCustomDebugColor(color);
+
+    btTransform transform = object -> getWorldTransform();
+    auto body = btRigidBody::upcast(object);
+    if (body && !body -> isStaticOrKinematicObject() && body -> getMotionState()){
+      body -> getMotionState() -> getWorldTransform(transform);
+    }
+    world -> debugDrawObject(transform, object -> getCollisionShape(), color);
+  }
+}
+
 void stepPhysicsSimulation(physicsEnv& env, float timestep, bool paused, bool enablePhysics, bool drawOnly){
   MODTODO("step physics simulation substeps should have consideration");
   if (!drawOnly && (enablePhysics && !paused)){
-    env.dynamicsWorld -> stepSimulation(timestep, 0);  
+    logLargeTimestep(timestep);
+    env.dynamicsWorld -> stepSimulation(timestep, 4);  
     checkCollisions(env);
   }
   if (drawOnly && env.hasDebugDrawer){
-    env.dynamicsWorld -> debugDrawWorld();
+    drawPhysicsDebug(env);
   }
 }
 void printRigidBodyInfo(btRigidBody* body){

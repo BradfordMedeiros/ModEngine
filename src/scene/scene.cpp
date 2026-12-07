@@ -1940,11 +1940,13 @@ void updatePhysicsPositionsAndClampVelocity(World& world, std::unordered_map<obj
     auto isStatic = rigidBody.body -> getCollisionFlags() & btCollisionObject::CF_KINEMATIC_OBJECT;
 
     if (!isStatic && !world.updateDynamicBodiesPositionsBasedOnParent){
-      auto rotation = getRotation(rigidBody.body);
+      btTransform motionTransform;
+      rigidBody.body -> getMotionState() -> getWorldTransform(motionTransform);
+      auto rotation = btToGlm(motionTransform.getRotation());
       auto posUpdate = hasPosUpdate(world, i);
       auto rotUpdate = hasRotUpdate(world, i);
       if (!posUpdate && !rotUpdate){
-        auto position = calcOffsetFromRotationReverse(getPosition(rigidBody.body), rigidBody.offset, rotation);
+        auto position = calcOffsetFromRotationReverse(btToGlm(motionTransform.getOrigin()), rigidBody.offset, rotation);
         updateAbsoluteTransform(world.sandbox, i, Transformation {
           .position = position,
           .scale = getScale(rigidBody.body),
@@ -1953,7 +1955,7 @@ void updatePhysicsPositionsAndClampVelocity(World& world, std::unordered_map<obj
       }else if (posUpdate){
         updateAbsoluteRotation(world.sandbox, i, rotation,  Hint { .hint = "updatePhysicsPositionsAndClampVelocity posUpdate case" });
       }else if (rotUpdate){
-        auto position = calcOffsetFromRotationReverse(getPosition(rigidBody.body), rigidBody.offset, rotation);
+        auto position = calcOffsetFromRotationReverse(btToGlm(motionTransform.getOrigin()), rigidBody.offset, rotation);
         updateAbsolutePosition(world.sandbox, i, position,  Hint { .hint = "updatePhysicsPositionsAndClampVelocity rotUpdate case" });
       }else{
         modassert(false, "updatePhysicsPositionsAndClampVelocity invalid case");
