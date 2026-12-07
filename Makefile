@@ -1,6 +1,9 @@
 all: modengine
 release: modengine_release
 
+ninja-report:
+	@python3 perf/ninja_report.py build-ninja/.ninja_log build-ninja/ninja-build-flamegraph.html
+
 assimp:
 	@git submodule update --init --recursive
 
