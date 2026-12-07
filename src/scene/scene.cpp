@@ -1952,13 +1952,11 @@ void updatePhysicsPositionsAndClampVelocity(World& world, std::unordered_map<obj
           .scale = getScale(rigidBody.body),
           .rotation = rotation,
         }, Hint { .hint = "updatePhysicsPositionsAndClampVelocity" });        
-      }else if (posUpdate){
+      }else if (posUpdate && !rotUpdate){
         updateAbsoluteRotation(world.sandbox, i, rotation,  Hint { .hint = "updatePhysicsPositionsAndClampVelocity posUpdate case" });
-      }else if (rotUpdate){
+      }else if (rotUpdate && !posUpdate){
         auto position = calcOffsetFromRotationReverse(btToGlm(motionTransform.getOrigin()), rigidBody.offset, rotation);
         updateAbsolutePosition(world.sandbox, i, position,  Hint { .hint = "updatePhysicsPositionsAndClampVelocity rotUpdate case" });
-      }else{
-        modassert(false, "updatePhysicsPositionsAndClampVelocity invalid case");
       }
 
       clampMaxVelocity(rigidBody.body, gameobj.physicsOptions.maxspeed);
