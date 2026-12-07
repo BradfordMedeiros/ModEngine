@@ -46,8 +46,8 @@ if (ADDITIONAL_SRC)
   file(GLOB_RECURSE additional_source_list "${ADDITIONAL_SRC_PATH_GLOB}")
   message("addition source list: ${additional_source_list}, header is ${ADDITIONAL_SRC_PATH_HEADER}")
 
-  if(NOT EXISTS "${ADDITIONAL_SRC}")
-    message(FATAL_ERROR "Cannot include ADDITIONAL_SRC: ${ADDITIONAL_SRC} does not exist")
+  if(NOT EXISTS "${ADDITIONAL_SRC_PATH}")
+    message(FATAL_ERROR "Cannot include ADDITIONAL_SRC: ${ADDITIONAL_SRC_PATH} does not exist")
   endif()
   add_definitions("-DADDITIONAL_SRC_HEADER=${ADDITIONAL_SRC_PATH_HEADER}")
 endif()
@@ -249,6 +249,7 @@ set(BUILD_EXAMPLES OFF CACHE BOOL "Build examples" FORCE)
 
 set(EFFEKSEER_DIR "${LIB_DIR}/effekseer")
 
+set(USE_OPENAL OFF CACHE BOOL "Use OpenAL for Effekseer" FORCE)
 
 add_subdirectory("${EFFEKSEER_DIR}" "${CMAKE_BINARY_DIR}/effekseer_build")
 target_link_libraries(${PROJECT_NAME} 
@@ -276,10 +277,15 @@ if (NOT NO_INCLUDE_BULLET)
   set(BUILD_EXTRAS OFF CACHE BOOL "")
   set(BUILD_UNIT_TESTS OFF CACHE BOOL "")
   set(BUILD_OPENGL3_DEMOS OFF CACHE BOOL "")
+  set(BUILD_BULLET3 OFF CACHE BOOL "")
   ####################################################
   add_subdirectory(${LIB_DIR}/bullet3 bullet)
   target_include_directories(${PROJECT_NAME} PRIVATE "${LIB_DIR}/bullet3/src/")
-  target_link_libraries(${PROJECT_NAME} "Bullet3Common;BulletDynamics;BulletInverseDynamics;BulletCollision;LinearMath;BulletSoftBody")
+
+  # here's a list of most of the libraries.  I remove some in the next line to make the build 
+  # slightly faster.  Can readd as needed. 
+  # -  target_link_libraries(${PROJECT_NAME} "Bullet3Common;BulletDynamics;BulletInverseDynamics;BulletCollision;LinearMath;BulletSoftBody")
+  target_link_libraries(${PROJECT_NAME} "BulletDynamics;BulletCollision;LinearMath")
 else()
   message("MODBUILD - Not Including Bullet")
 endif()
