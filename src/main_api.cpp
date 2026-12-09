@@ -1,5 +1,10 @@
 #include "./main_api.h"
 #include "./scene/common/texture.h"
+#include "./cvm/script_runtime.h"
+#include "./cvm/tinycc_compiler.h"
+
+#include <iostream>
+#include <utility>
 
 extern World world;
 extern RenderStages renderStages;
@@ -29,6 +34,7 @@ extern bool strictResourceMode;
 
 extern std::vector<objid> objectsQueuedForRemoval;
 extern std::vector<objid> groupsQueuedForRemoval;
+
 
 float getTotalTime(){
   return statistics.now - statistics.initialTime;
@@ -1515,4 +1521,49 @@ ViewportSettings& getViewport(int index){
 
 void applyVertexLighting(){
   updateMeshLighting(world);
+}
+
+std::uint64_t createScript(modengine::scripting::ScriptRuntime& runtime, std::shared_ptr<modengine::cvm::RiscvVm> vm){
+  return modengine::scripting::create(runtime, std::move(vm));
+}
+
+bool destroyScript(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id){
+  return modengine::scripting::destroy(runtime, id);
+}
+
+bool suspendScript(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id){
+  return modengine::scripting::suspend(runtime, id);
+}
+
+bool resumeScript(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id){
+  return modengine::scripting::resume(runtime, id);
+}
+
+std::optional<std::string> scriptStatus(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id){
+  auto found = runtime.scripts.find(id);
+  if (found == runtime.scripts.end() || !found->second){
+    return std::nullopt;
+  }
+  const auto& vm = *found->second;
+  if (vm.error){
+    return "Fault: " + *vm.error;
+  }
+  return vm.isHalted ? "Finished" : "Running";
+}
+
+std::optional<std::string> compileToBinary(std::string source){
+  std::string error;
+  auto binary = modengine::cvm::tinycc::compile(source, error);
+  if (!binary){
+    std::cerr << "Script compilation failed: " << error << std::endl;
+  }
+  return binary;
+}
+
+std::uint64_t startVmFromBinary(modengine::scripting::ScriptRuntime& runtime, std::string binary){
+  modengine::scripting::VmLimits limits;
+  limits.memoryBytes = 128 * 1024;
+  auto vm = std::make_shared<modengine::cvm::RiscvVm>();
+  modengine::cvm::init(*vm, std::move(binary), std::cout, limits);
+  return createScript(runtime, std::move(vm));
 }

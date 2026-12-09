@@ -1862,7 +1862,13 @@ int main(int argc, char* argv[]){
     .playMidiFile = playMidiFile,
     
     .dumpDebugInfo = dumpDebugInfo,
-    .scriptRuntime = &scriptRuntime,
+    .createScript = std::bind(createScript, std::ref(scriptRuntime), std::placeholders::_1),
+    .destroyScript = std::bind(destroyScript, std::ref(scriptRuntime), std::placeholders::_1),
+    .suspendScript = std::bind(suspendScript, std::ref(scriptRuntime), std::placeholders::_1),
+    .resumeScript = std::bind(resumeScript, std::ref(scriptRuntime), std::placeholders::_1),
+    .scriptStatus = std::bind(scriptStatus, std::ref(scriptRuntime), std::placeholders::_1),
+    .compileToBinary = compileToBinary,
+    .startVmFromBinary = std::bind(startVmFromBinary, std::ref(scriptRuntime), std::placeholders::_1),
   };
 
 

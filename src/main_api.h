@@ -21,6 +21,10 @@
 #include "./scene/scene_sandbox.h"
 #include "./package.h"
 
+namespace modengine::scripting {
+struct ScriptRuntime;
+}
+
 struct DefaultResources {
   GameObject defaultCamera;
   unsigned int quadVAO;  
@@ -324,5 +328,14 @@ std::unordered_map<std::string, std::unordered_map<std::string, JsonType>> loadF
 std::unordered_map<std::string, JsonType> loadFromJsonFile2(std::string file, bool* success, bool realFile);
 
 void applyVertexLighting();
+
+std::uint64_t createScript(modengine::scripting::ScriptRuntime& runtime, std::shared_ptr<modengine::cvm::RiscvVm> vm);
+bool destroyScript(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id);
+bool suspendScript(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id);
+bool resumeScript(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id);
+std::optional<std::string> scriptStatus(modengine::scripting::ScriptRuntime& runtime, std::uint64_t id);
+std::optional<std::string> compileToBinary(std::string source);
+std::uint64_t startVmFromBinary(modengine::scripting::ScriptRuntime& runtime, std::string binary);
+
 
 #endif

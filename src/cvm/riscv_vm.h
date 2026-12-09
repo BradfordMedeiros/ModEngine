@@ -74,13 +74,8 @@ std::uint64_t writeResult(RiscvVm& vm, std::optional<std::string> value, std::ui
 
 void init(RiscvVm& vm, std::string program, std::ostream& output, scripting::VmLimits limits = {});
 scripting::RunResult run(RiscvVm& vm, std::uint64_t fuel);
-void requestSuspend(RiscvVm& vm);
-void resume(RiscvVm& vm);
 bool readMemory(const RiscvVm& vm, std::size_t address, std::uint8_t* destination, std::size_t size);
 bool writeMemory(RiscvVm& vm, std::size_t address, const std::uint8_t* source, std::size_t size);
-
-
-
 
 } // namespace modengine::cvm
 

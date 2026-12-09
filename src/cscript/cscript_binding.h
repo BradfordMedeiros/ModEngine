@@ -4,6 +4,8 @@
 #include <string>
 #include <functional>
 #include <any>
+#include <cstdint>
+#include <memory>
 #include <glm/gtx/compatibility.hpp>
 #include "../common/util.h"
 #include "../perf/profiling.h"
@@ -17,8 +19,8 @@
 #include "../scene/objtypes/sound/sound.h"
 #include "../scene/objtypes/sound/midi/types.h"
 
-namespace modengine::scripting {
-struct ScriptRuntime;
+namespace modengine::cvm {
+struct RiscvVm;
 }
 
 struct CustomApiBindings {
@@ -232,8 +234,13 @@ struct CustomApiBindings {
   void (*playMidiFile)(MidiFile& midiFile);
 
   std::string (*dumpDebugInfo)(bool);
-  modengine::scripting::ScriptRuntime* scriptRuntime;
-  //std::vector<func_t> registerGuileFns
+  std::function<std::uint64_t(std::shared_ptr<modengine::cvm::RiscvVm>)> createScript;
+  std::function<bool(std::uint64_t)> destroyScript;
+  std::function<bool(std::uint64_t)> suspendScript;
+  std::function<bool(std::uint64_t)> resumeScript;
+  std::function<std::optional<std::string>(std::uint64_t)> scriptStatus;
+  std::function<std::optional<std::string>(std::string)> compileToBinary;
+  std::function<std::uint64_t(std::string)> startVmFromBinary;
 };
 
 

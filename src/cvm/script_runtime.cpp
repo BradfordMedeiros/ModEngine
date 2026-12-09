@@ -21,7 +21,8 @@ bool destroy(ScriptRuntime& runtime, std::uint64_t id) {
   if (found == runtime.scripts.end()) {
     return false;
   }
-  cvm::requestSuspend(*found->second);
+  cvm::RiscvVm& vm = *found -> second;
+  vm.suspendRequested = true;
   runtime.scripts.erase(found);
   return true;
 }
@@ -31,7 +32,8 @@ bool suspend(ScriptRuntime& runtime, std::uint64_t id) {
   if (found == runtime.scripts.end() || !found->second) {
     return false;
   }
-  cvm::requestSuspend(*found->second);
+  cvm::RiscvVm& vm = *found -> second;
+  vm.suspendRequested = true;
   return true;
 }
 
@@ -41,7 +43,12 @@ bool resume(ScriptRuntime& runtime, std::uint64_t id) {
       found->second->isHalted || found->second->error) {
     return false;
   }
-  cvm::resume(*found->second);
+
+  cvm::RiscvVm& vm = *found -> second;
+
+  vm.isSuspended = false;
+  vm.suspendRequested = false;
+
   if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
     runtime.ready.push_back(id);
   }
@@ -49,52 +56,50 @@ bool resume(ScriptRuntime& runtime, std::uint64_t id) {
 }
 
 std::vector<ScriptTick> tick(ScriptRuntime& runtime) {
-  if (runtime.ticking) {
-    return {};
-  }
-  runtime.ticking = true;
-  try {
-    auto current = std::move(runtime.ready);
-    runtime.ready.clear();
-    std::vector<ScriptTick> results;
-    results.reserve(current.size());
+  auto current = std::move(runtime.ready);
+  runtime.ready.clear();
+  std::vector<ScriptTick> results;
+  results.reserve(current.size());
+  std::vector<std::uint64_t> vmsToRemove;
 
-    while (!current.empty()) {
-      const std::uint64_t id = current.front();
-      current.pop_front();
+  while (!current.empty()) {
+    const std::uint64_t id = current.front();
+    current.pop_front();
+    runtime.ready.erase(std::remove(runtime.ready.begin(), runtime.ready.end(), id), runtime.ready.end());
+
+    const auto found = runtime.scripts.find(id);
+    if (found == runtime.scripts.end()) {
+      continue;
+    }
+
+    const auto vm = found->second;
+    const auto before = vm->instructions;
+    const RunResult result = cvm::run(*vm, runtime.fuelPerTick);
+    results.push_back(ScriptTick{id, result, vm->instructions - before});
+    if (vm->isHalted || result == RunResult::Faulted) {
+      vmsToRemove.push_back(id);
+    }
+
+    auto remaining = runtime.scripts.find(id);
+    if (remaining != runtime.scripts.end() && remaining->second && !vm->isSuspended && (result == RunResult::OutOfFuel || result == RunResult::Yielded)) {
+      if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
+        runtime.ready.push_back(id);
+      }
+    } else {
       runtime.ready.erase(std::remove(runtime.ready.begin(), runtime.ready.end(), id), runtime.ready.end());
-
-      const auto found = runtime.scripts.find(id);
-      if (found == runtime.scripts.end()) {
-        continue;
-      }
-
-      const auto vm = found->second;
-      const auto before = vm->instructions;
-      const RunResult result = cvm::run(*vm, runtime.fuelPerTick);
-      results.push_back(ScriptTick{id, result, vm->instructions - before});
-
-      const auto remaining = runtime.scripts.find(id);
-      if (remaining != runtime.scripts.end() && remaining->second && !vm->isSuspended && (result == RunResult::OutOfFuel || result == RunResult::Yielded)) {
-        if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
-          runtime.ready.push_back(id);
-        }
-      } else {
-        runtime.ready.erase(std::remove(runtime.ready.begin(), runtime.ready.end(), id), runtime.ready.end());
-      }
     }
-    runtime.ticking = false;
-    for (const auto& scriptTick : results) {
-      if (scriptTick.result == RunResult::Faulted) {
-        const auto found = runtime.scripts.find(scriptTick.id);
-        std::cerr << "script " << scriptTick.id << " faulted: " << (found != runtime.scripts.end() && found->second && found->second->error ? *found->second->error : "unknown error") << std::endl;
-      }
-    }
-    return results;
-  } catch (...) {
-    runtime.ticking = false;
-    throw;
   }
+  for (auto& scriptTick : results) {
+    if (scriptTick.result == RunResult::Faulted) {
+      const auto found = runtime.scripts.find(scriptTick.id);
+      std::cerr << "script " << scriptTick.id << " faulted: " << (found != runtime.scripts.end() && found->second && found->second->error ? *found->second->error : "unknown error") << std::endl;
+    }
+  }
+  for (auto id : vmsToRemove) {
+    std::cout << "script runtime: remove id: " << id << std::endl;
+    runtime.scripts.erase(id);
+  }
+  return results;
 }
 
 }

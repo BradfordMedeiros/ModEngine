@@ -822,14 +822,6 @@ scripting::RunResult run(RiscvVm& vm, std::uint64_t fuel) {
   }
 }
 
-void requestSuspend(RiscvVm& vm) {
-  vm.suspendRequested = true;
-}
-
-void resume(RiscvVm& vm) {
-  vm.isSuspended = false;
-  vm.suspendRequested = false;
-}
 
 bool readMemory(const RiscvVm& vm, std::size_t address, std::uint8_t* destination, std::size_t size) {
   if (!destination || size > vm.memoryLimit ||

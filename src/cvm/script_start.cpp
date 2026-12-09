@@ -1,6 +1,5 @@
 #include "./script_start.h"
 
-#include "../cscript/cscript_binding.h"
 #include "./script_runtime.h"
 
 #include <cstddef>
@@ -8,8 +7,6 @@
 #include <fstream>
 #include <memory>
 #include <utility>
-
-extern CustomApiBindings* mainApi;
 
 namespace modengine::cvm {
 namespace {
@@ -33,16 +30,6 @@ bool startProgram(scripting::ScriptRuntime& runtime, std::string compiledProgram
   }
 }
 
-}
-
-
-uint64_t startVm(std::string& binary){
-  modengine::scripting::VmLimits limits;
-  limits.memoryBytes = 128 * 1024;
-  auto vm = std::make_shared<modengine::cvm::RiscvVm>();
-  modengine::cvm::init(*vm, std::move(binary), std::cout, limits);
-  auto id = modengine::scripting::create(*mainApi->scriptRuntime, vm);
-  return id;
 }
 
 
