@@ -415,6 +415,18 @@ bool isBloomEnabled(){
 void setBloomEnabled(bool enabled){
   state.enableBloom = enabled;
 }
+bool isSsaoEnabled(){
+  return state.enableSsao;
+}
+void setSsaoEnabled(bool enabled){
+  state.enableSsao = enabled;
+}
+float ssaoIntensity(){
+  return state.ssaoIntensity;
+}
+void setSsaoIntensity(float value){
+  state.ssaoIntensity = value;
+}
 bool isAttenuationEnabled(){
   return state.enableAttenuation;
 }

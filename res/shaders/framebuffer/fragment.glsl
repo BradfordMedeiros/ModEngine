@@ -7,6 +7,10 @@ uniform sampler2D framebufferTexture;
 uniform sampler2D bloomTexture;
 uniform sampler2D depthTexture;
 
+uniform bool enableSsao;
+uniform float ssaoIntensity;
+uniform mat4 ssaoProjection;
+uniform mat4 ssaoInverseProjection;
 uniform bool enableBloom;
 uniform float bloomAmount;
 uniform bool enableFog;
@@ -30,6 +34,42 @@ uniform ivec2 resolution;
 // 1.0 = radical cyber/painterly look
 uniform float digitalAmount;
 
+vec3 ssaoViewPosition(vec2 uv, float depth){
+    vec4 position = ssaoInverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return position.xyz / position.w;
+}
+
+float ambientOcclusion(vec2 uv, float depth){
+    vec3 position = ssaoViewPosition(uv, depth);
+    vec3 normalVector = cross(dFdx(position), dFdy(position));
+    if (depth >= 0.999999) return 1.0;
+    if (dot(normalVector, normalVector) < 1e-12) return 1.0;
+    vec3 normal = normalize(normalVector);
+    if (dot(normal, -position) < 0.0) normal = -normal;
+
+    const float radius = 0.8;
+    vec4 projected = ssaoProjection * vec4(position + vec3(radius, 0.0, 0.0), 1.0);
+    if (projected.w <= 0.0) return 1.0;
+    ivec2 depthSize = textureSize(depthTexture, 0);
+    vec2 texel = 1.0 / vec2(depthSize);
+    float pixelRadius = clamp(abs((projected.x / projected.w * 0.5 + 0.5 - uv.x) / texel.x), 1.0, 32.0);
+    float angle = 6.2831853 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+    float occlusion = 0.0;
+    for (int i = 0; i < 8; ++i){
+        float sampleAngle = angle + float(i) * 2.399963;
+        float distancePixels = pixelRadius * (0.25 + 0.75 * (float(i) + 1.0) / 8.0);
+        vec2 sampleUv = uv + vec2(cos(sampleAngle), sin(sampleAngle)) * texel * distancePixels;
+        if (any(lessThan(sampleUv, vec2(0.0))) || any(greaterThanEqual(sampleUv, vec2(1.0)))) continue;
+        ivec2 samplePixel = ivec2(sampleUv * vec2(depthSize));
+        float sampleDepth = texelFetch(depthTexture, samplePixel, 0).r;
+        if (sampleDepth >= 0.999999) continue;
+        vec3 delta = ssaoViewPosition((vec2(samplePixel) + 0.5) * texel, sampleDepth) - position;
+        float distanceToSample = length(delta);
+        if (distanceToSample < 0.0001 || distanceToSample >= radius) continue;
+        occlusion += max(dot(normal, delta / distanceToSample) - 0.08, 0.0) * (1.0 - distanceToSample / radius);
+    }
+    return clamp(1.0 - occlusion * max(ssaoIntensity, 0.0) / 8.0, 0.0, 1.0);
+}
 
 void calculateFogEffect(in float depthAmount, out vec4 fogAmount)
 {
@@ -93,6 +133,7 @@ void main(){
         return;
     }
 
+    float ao = enableSsao ? ambientOcclusion(uv, depth) : 1.0;
 
     // ========================================================
     // FOG
@@ -153,6 +194,7 @@ void main(){
             ).b
         );
 
+    oldColor *= ao;
 
     // Original exposure
     if (enableExposure){
@@ -532,6 +574,8 @@ void main(){
     // ========================================================
     // RADICAL COLOR PIPELINE
     // ========================================================
+
+    paint *= ao;
 
     if (enableExposure)
     {

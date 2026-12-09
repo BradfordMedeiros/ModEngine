@@ -391,12 +391,20 @@ void initFramebufferShader(unsigned int shader){
     "realtime",
     "chromatic",
     "resolution",
-    "digitalAmount"
+    "digitalAmount",
+    "enableSsao",
+    "ssaoIntensity",
+    "ssaoProjection",
+    "ssaoInverseProjection"
   });
 }
 
 void updateFramebufferShaderFrame(unsigned int shader, float near, float far){
   std::vector<UniformData> uniformData;
+  uniformData.push_back(UniformData {
+    .name = "ssaoIntensity",
+    .value = state.ssaoIntensity,
+  });
   uniformData.push_back(UniformData {
     .name = "bloomAmount",
     .value = state.bloomAmount,
@@ -481,5 +489,13 @@ void updateFramebufferShaderFrame(unsigned int shader, float near, float far){
     .value = state.digitalAmount,
   });
 
-  setUniformData(shader, uniformData, { "framebufferTexture", "bloomTexture", "depthTexture", "flipCoords" });
+  setUniformData(shader, uniformData, { "framebufferTexture", "bloomTexture", "depthTexture", "flipCoords", "enableSsao", "ssaoProjection", "ssaoInverseProjection" });
+}
+
+void updateFramebufferSsao(unsigned int shader, std::optional<glm::mat4> projection){
+  shaderSetUniformBool(shader, "enableSsao", projection.has_value());
+  if (projection.has_value()){
+    shaderSetUniform(shader, "ssaoProjection", projection.value());
+    shaderSetUniform(shader, "ssaoInverseProjection", glm::inverse(projection.value()));
+  }
 }

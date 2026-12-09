@@ -73,6 +73,16 @@ void renderRenderPanel(bool includePanel){
     }
   }
   {
+    auto enabled = isSsaoEnabled();
+    if (ImGui::Checkbox("SSAO", &enabled)){
+      setSsaoEnabled(enabled);
+    }
+    auto intensity = ssaoIntensity();
+    if (ImGui::SliderFloat("SSAO intensity", &intensity, 0.0f, 3.0f)){
+      setSsaoIntensity(intensity);
+    }
+  }
+  {
     auto currValue = isAttenuationEnabled();
     auto oldValue = currValue;
     ImGui::Checkbox("attenuation", &currValue);

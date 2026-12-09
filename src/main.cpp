@@ -2545,6 +2545,12 @@ int main(int argc, char* argv[]){
         Unknown2BindingOption* unknown2BindingOption = std::get_if<Unknown2BindingOption>(bindingOption);
         DepthBindingOption* depthBindingOption = std::get_if<DepthBindingOption>(bindingOption);
 
+        std::optional<glm::mat4> ssaoProjection;
+        if (state.enableSsao && defaultBindingOption != NULL){
+          auto layer = layerInfoForViewport(layerInfo, viewport);
+          ssaoProjection = layer.orthographic  ? glm::ortho(-1.f, 1.f, -1.f, 1.f, 0.f, 100.f)  : projectionFromLayer(layer, viewport);
+        }
+        updateFramebufferSsao(finalProgram, ssaoProjection);
         shaderSetUniformBool(finalProgram, "flipCoords", shouldRender && textureBindingOption != NULL && textureBindingOption -> flipCoords ? true : false);
         shaderSetUniformBool(finalProgram, "enableDepthVisualization", shouldRender && (depthBindingOption != NULL) ? true : false);
         if (shouldRender) {

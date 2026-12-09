@@ -28,5 +28,6 @@ void updateUiShaderPerFrame(unsigned int shader);
 
 void initFramebufferShader(unsigned int shader);
 void updateFramebufferShaderFrame(unsigned int shader, float near, float far);
+void updateFramebufferSsao(unsigned int shader, std::optional<glm::mat4> projection);
 
 #endif 

@@ -76,6 +76,8 @@ struct engineState {
   bool useBoneTransform;
   int textureIndex;
   bool enableBloom;
+  bool enableSsao;
+  float ssaoIntensity;
   float bloomThreshold;
   float bloomAmount;
   int bloomBlurAmount;
