@@ -52,6 +52,7 @@ struct RiscvVm {
   std::size_t stackLimit = 0;
   std::vector<std::int32_t> stack;
   std::uint64_t instructions = 0;
+  std::uint64_t scriptId = 0;
   std::optional<std::string> error;
   bool isHalted = false;
   bool isSuspended = false;

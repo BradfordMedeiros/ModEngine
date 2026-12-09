@@ -11,6 +11,7 @@ std::uint64_t create(ScriptRuntime& runtime, std::shared_ptr<cvm::RiscvVm> vm) {
     return 0;
   }
   const std::uint64_t id = runtime.nextId++;
+  vm->scriptId = id;
   runtime.scripts.emplace(id, std::move(vm));
   runtime.ready.push_back(id);
   return id;
