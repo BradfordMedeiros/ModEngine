@@ -49,6 +49,9 @@ void onJoystick(std::vector<JoyStickInfo> infos);
 
 std::optional<ControlInfo2> getControlInfo2(int joystick);
 
+bool isKeyDown(int key);
+bool isMouseButtonDown(int button);
+
 void onScrollCallback(GLFWwindow* window, double xoffset, double yoffset);
 void keyCharCallback(unsigned int codepoint);
 void keyCharCallback(GLFWwindow* window, unsigned int codepoint);

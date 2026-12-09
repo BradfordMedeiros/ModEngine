@@ -45,6 +45,16 @@ static void mod_yield(void) {
   __asm__ volatile ("li a7, 405\necall" : : : "a7");
 }
 
+static int mod_isKeyDown(int key) {
+  unsigned long args[6] = {(unsigned long)(unsigned int)key};
+  return (int)mod_api_call(78, args);
+}
+
+static int mod_isMouseButtonDown(int button) {
+  unsigned long args[6] = {(unsigned long)(unsigned int)button};
+  return (int)mod_api_call(79, args);
+}
+
 static void mod_alert(const char *message) {
   unsigned long args[6] = {(unsigned long)message};
   (void)mod_api_call(70, args);

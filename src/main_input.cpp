@@ -20,6 +20,14 @@ extern RenderingResources renderingResources;
 
 std::string readFileOrPackage(std::string filepath);
 
+bool isKeyDown(int key){
+  return glfwGetKey(window, key) == GLFW_PRESS;
+}
+
+bool isMouseButtonDown(int button){
+  return glfwGetMouseButton(window, button) == GLFW_PRESS;
+}
+
 std::string debugLightingInfo(){
   auto numCells = getVoxelLightingData().cells.size();
   int* lightingData = static_cast<int*>(malloc(sizeof(int) * numCells));

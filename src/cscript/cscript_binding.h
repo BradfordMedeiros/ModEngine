@@ -229,6 +229,8 @@ struct CustomApiBindings {
   std::vector<int> (*listViewports)();
 
   std::optional<ControlInfo2> (*getControlInfo)(int joystick);
+  bool (*isKeyDown)(int key);
+  bool (*isMouseButtonDown)(int button);
 
   std::optional<MidiFile> (*loadMidi)(std::string filename);
   void (*playMidiFile)(MidiFile& midiFile);

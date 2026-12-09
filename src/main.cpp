@@ -1858,6 +1858,8 @@ int main(int argc, char* argv[]){
     .listViewports = listViewports,
 
     .getControlInfo = getControlInfo2,
+    .isKeyDown = isKeyDown,
+    .isMouseButtonDown = isMouseButtonDown,
     .loadMidi = loadMidi,
     .playMidiFile = playMidiFile,
     

@@ -696,6 +696,10 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
       }
       return detail::writeResult(guest, static_cast<unsigned int>(count), 0);
     }
+    case 78:
+      return detail::writeResult(guest, api.isKeyDown(detail::readInt32(arguments[0])), 0);
+    case 79:
+      return detail::writeResult(guest, api.isMouseButtonDown(detail::readInt32(arguments[0])), 0);
     default: 
       return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
     }
