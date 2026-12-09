@@ -366,10 +366,10 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
       return detail::writeResult(guest, api.getGameObjectByName(detail::readString(guest, arguments[0]), detail::readInt32(arguments[1])), arguments[5]);
     case 10: {
       auto hint = detail::readOptionalString(guest, arguments[2]);
-      return detail::writeResult(guest, api.getGameObjectPos(
-          detail::readInt32(arguments[0]),
-          detail::readBool(arguments[1]),
-          hint ? hint->c_str() : nullptr), arguments[5]);
+      auto position = api.getGameObjectPos(detail::readInt32(arguments[0]), detail::readBool(arguments[1]), hint ? hint->c_str() : nullptr);
+
+      std::cout << "script owner: inside: " << print(position) << std::endl;
+      return detail::writeResult(guest, position, arguments[5]);
     }
     case 11: {
       auto hint = detail::readOptionalString(guest, arguments[2]);

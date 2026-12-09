@@ -68,6 +68,49 @@ static void put_integer(int value) {
   do { digits[n++] = '0' + magnitude % 10; magnitude /= 10; } while (magnitude);
   while (n) put_character(digits[--n]);
 }
+static void put_unsigned_long_long(unsigned long long value) {
+  char digits[20];
+  int n = 0;
+  do { digits[n++] = '0' + value % 10; value /= 10; } while (value);
+  while (n) put_character(digits[--n]);
+}
+static void put_float(double value) {
+  if (value != value) {
+    put_character('n');
+    put_character('a');
+    put_character('n');
+    return;
+  }
+  if (value < 0.0) {
+    put_character('-');
+    value = -value;
+  }
+  if (value >= 18446744073709551616.0) {
+    put_character('o');
+    put_character('v');
+    put_character('e');
+    put_character('r');
+    put_character('f');
+    put_character('l');
+    put_character('o');
+    put_character('w');
+    return;
+  }
+
+  unsigned long long whole = (unsigned long long)value;
+  unsigned int fraction = (unsigned int)((value - (double)whole) * 1000000.0 + 0.5);
+  if (fraction == 1000000) {
+    ++whole;
+    fraction = 0;
+  }
+  put_unsigned_long_long(whole);
+  put_character('.');
+  unsigned int divisor = 100000;
+  while (divisor) {
+    put_character('0' + fraction / divisor % 10);
+    divisor /= 10;
+  }
+}
 void modprint(const char *format, ...) {
   va_list args;
   __builtin_va_start(args, format);
@@ -85,6 +128,8 @@ void modprint(const char *format, ...) {
       put_character('%');
     } else if (*format == 'd' || *format == 'i') {
       put_integer(__builtin_va_arg(args, int));
+    } else if (*format == 'f') {
+      put_float(__builtin_va_arg(args, double));
     } else if (*format == 'c') {
       put_character(__builtin_va_arg(args, int));
     } else if (*format == 's') {
