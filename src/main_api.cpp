@@ -375,7 +375,18 @@ std::vector<int32_t> getObjectsByAttr(std::string type, std::optional<AttributeV
     auto attrValue = getObjectAttribute(world, id, type.c_str());
     if (attrValue.has_value()){
       if (value.has_value()){
-        if (aboutEqual(attrValue.value(), value.value())){
+        if (attrValue->index() != value->index()){
+          continue;
+        }
+        bool matches;
+        if (auto actual = std::get_if<bool>(&attrValue.value())){
+          matches = *actual == std::get<bool>(value.value());
+        }else if (auto actual = std::get_if<glm::vec2>(&attrValue.value())){
+          matches = aboutEqual(*actual, std::get<glm::vec2>(value.value()));
+        }else{
+          matches = aboutEqual(attrValue.value(), value.value());
+        }
+        if (matches){
           idsWithAttrs.push_back(id);
         }
       }else{

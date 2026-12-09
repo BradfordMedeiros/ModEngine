@@ -524,6 +524,15 @@ static void mod_setObjectAttr(int id, const mod_attribute *attribute) {
   (void)mod_api_call(74, args);
 }
 
+// Returns the number of IDs written. value and scene may be null; initialize value with mod_attr_*.
+static unsigned int mod_getObjectsByAttr(int *results, unsigned int capacity,
+                                         const char *field, const mod_attribute *value,
+                                         const int *scene) {
+  unsigned long args[6] = {(unsigned long)field, (unsigned long)value, (unsigned long)scene,
+                           (unsigned long)results, capacity};
+  return (unsigned int)mod_api_call(77, args);
+}
+
 // Writes up to capacity hits and returns the number written.
 static unsigned int mod_raycast(mod_raycast_hit *mod_results, unsigned int capacity,
                                 const mod_vec3 *position, const mod_quat *direction,

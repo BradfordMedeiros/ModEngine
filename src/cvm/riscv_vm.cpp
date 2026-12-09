@@ -675,6 +675,27 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
                        detail::readVec4(guest, arguments[2]), std::nullopt,
                        std::nullopt),
           0);
+    case 77: {
+      auto field = detail::readString(guest, arguments[0]);
+      std::optional<AttributeValue> value;
+      if (arguments[1]) {
+        value = detail::readAttribute(guest, arguments[1]).second;
+      }
+      const auto objects = api.getObjectsByAttr(
+          std::move(field), std::move(value), detail::readOptionalInt(guest, arguments[2]));
+      const auto capacity = detail::readUInt32(arguments[4]);
+      const auto count = std::min(objects.size(), static_cast<std::size_t>(capacity));
+      if (count) {
+        std::vector<std::uint8_t> bytes(count * 4);
+        for (std::size_t i = 0; i < count; ++i) {
+          detail::store32(bytes.data() + i * 4, static_cast<std::uint32_t>(objects[i]));
+        }
+        if (!writeMemory(guest, detail::guestAddress(arguments[3]), bytes.data(), bytes.size())) {
+          throw std::runtime_error("invalid engine API object query result pointer");
+        }
+      }
+      return detail::writeResult(guest, static_cast<unsigned int>(count), 0);
+    }
     default: 
       return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
     }
