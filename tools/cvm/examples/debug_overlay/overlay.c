@@ -34,7 +34,8 @@ static void draw_debug_overlay(void) {
   *out = '\0';
   mod_drawText(line, -0.9f, 0.85f, 16);
 
-  mod_optional_int camera = mod_getActiveCamera(0);
+  mod_optional_int camera;
+  mod_getActiveCamera(&camera, 0);
   if (!camera.present || !mod_gameobjExists(camera.value)) {
     mod_drawText("Camera: unavailable", -0.9f, 0.77f, 16);
     return;

@@ -20,18 +20,21 @@ static float square_root(float value) {
   return estimate;
 }
 
-static mod_optional_int controlled_player(void) {
-  mod_optional_int none = {0, 0};
-  mod_optional_int camera = mod_getActiveCamera(0);
-  if (!camera.present || !mod_gameobjExists(camera.value)) return none;
+static void controlled_player(mod_optional_int *result) {
+  result->present = 0;
+  result->value = 0;
+  mod_optional_int camera;
+  mod_getActiveCamera(&camera, 0);
+  if (!camera.present || !mod_gameobjExists(camera.value)) return;
 
   char name[64];
   if (mod_getGameObjNameForId(name, sizeof(name), camera.value) < 0 ||
-      !starts_with(name, ">gen-player-camera-")) return none;
+      !starts_with(name, ">gen-player-camera-")) return;
 
-  mod_optional_int player = mod_getParent(camera.value);
-  if (!player.present || !mod_gameobjExists(player.value)) return none;
-  return player;
+  mod_optional_int player;
+  mod_getParent(&player, camera.value);
+  if (!player.present || !mod_gameobjExists(player.value)) return;
+  *result = player;
 }
 
 int main(void) {
@@ -45,7 +48,8 @@ int main(void) {
 
   modprint("[kinetic jump] script loaded; waiting for a player\n");
   for (;;) {
-    mod_optional_int player = controlled_player();
+    mod_optional_int player;
+    controlled_player(&player);
     double now = mod_timeSeconds(0);
     double dt = now - previous_time;
     previous_time = now;

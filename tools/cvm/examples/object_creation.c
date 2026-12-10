@@ -8,7 +8,8 @@ int main(void) {
   mod_attr_vec3(&attributes[1], "position", &position);
   mod_attr_vec4(&attributes[2], "tint", &tint);
 
-  mod_optional_int object = mod_makeObject(mod_rootSceneId(), "cvm-crate", attributes, 3);
+  mod_optional_int object;
+  mod_makeObject(&object, mod_rootSceneId(), "cvm-crate", attributes, 3);
   if (!object.present) {
     modprint("Could not create cvm-crate; the name may already exist.\n");
     return 1;
