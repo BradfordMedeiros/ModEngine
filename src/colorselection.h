@@ -25,15 +25,16 @@ struct UVCoordAndTextureId {
   GLfloat x;
   GLfloat y;
   GLfloat z;
+  GLfloat w;
 };
 struct UVCoord {
   GLfloat x;
   GLfloat y;
 };
 
-UVCoord getUVCoord(GLint x, GLint y);
+UVCoord getUVCoord(GLint x, GLint y, GLenum attachment = GL_COLOR_ATTACHMENT1);
 UVCoord toUvCoord(UVCoordAndTextureId uvCoordWithTex);
-UVCoordAndTextureId getUVCoordAndTextureId(GLint x, GLint y);
+UVCoordAndTextureId getUVCoordAndTextureId(GLint x, GLint y, GLenum attachment = GL_COLOR_ATTACHMENT1);
 
 glm::ivec2 ndiToPixelCoord(glm::vec2 ndi, glm::vec2 resolution);
 glm::vec2 pixelCoordToNdi(glm::ivec2 pixelCoord, glm::vec2 resolution);

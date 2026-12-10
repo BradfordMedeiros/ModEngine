@@ -436,6 +436,8 @@ engineState getDefaultState(unsigned int initialScreenWidth, unsigned int initia
     .currentHoverIndex = -1,
     .lastHoverIndex = -1,
     .hoveredItemColor = glm::vec3(0.f, 0.f, 0.f),
+    .hoveredTexCoord = glm::vec2(0.f, 0.f),
+    .centerTexCoord = glm::vec2(0.f, 0.f),
     .hoveredColor = std::nullopt,
     .currentCursorDepth = std::nullopt,
 		.activeCamera = 0,

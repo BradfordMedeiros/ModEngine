@@ -32,6 +32,8 @@ struct engineState {
   int32_t currentHoverIndex;
   int32_t lastHoverIndex;
   glm::vec3 hoveredItemColor;
+  glm::vec2 hoveredTexCoord;
+  glm::vec2 centerTexCoord;
   std::optional<glm::vec3> hoveredColor;
   std::optional<float> currentCursorDepth;
 

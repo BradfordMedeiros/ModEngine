@@ -54,8 +54,8 @@ std::string printColor(Color color){
   return std::to_string(color.r) + ", " + std::to_string(color.g) + ", " + std::to_string(color.b) + ", " + std::to_string(color.a);
 }
 
-UVCoordAndTextureId getUVCoordAndTextureId(GLint x, GLint y){
-  glReadBuffer(GL_COLOR_ATTACHMENT1);
+UVCoordAndTextureId getUVCoordAndTextureId(GLint x, GLint y, GLenum attachment){
+  glReadBuffer(attachment);
   UVCoordAndTextureId uvTexturedata; 
   glReadPixels(x, y, 1, 1, GL_RGBA, GL_FLOAT, &uvTexturedata); 
   return uvTexturedata;
@@ -71,8 +71,8 @@ UVCoord toUvCoord(UVCoordAndTextureId uvCoordWithTex){
 // Emphasis:  Color attachment 1 needs to save the uvCoordData 
 // eg: layout(location = 1) out vec2 UVCoords;
 // UVCoords = vec2(1, 2)
-UVCoord getUVCoord(GLint x, GLint y){
-  return toUvCoord(getUVCoordAndTextureId(x, y));
+UVCoord getUVCoord(GLint x, GLint y, GLenum attachment){
+  return toUvCoord(getUVCoordAndTextureId(x, y, attachment));
 }
 
 glm::ivec2 ndiToPixelCoord(glm::vec2 ndi, glm::vec2 resolution){

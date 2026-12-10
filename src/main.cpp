@@ -1074,6 +1074,7 @@ struct IdAndUv {
 struct SelectionResult {
   std::optional<objid> id;
   std::optional<glm::vec3> color;
+  std::optional<glm::vec2> hoveredUv;
   std::vector<std::optional<IdAndUv>> uvResults;
 };
 
@@ -1087,6 +1088,7 @@ SelectionResult readSelectionFromBuffer(bool readSelectionShader, glm::vec2 adju
       
   std::vector<std::optional<IdAndUv>> uvResults;
   Color hoveredItemColor = readSelectionShader ? getPixelColorAttachment0(adjustedCoords.x, adjustedCoords.y) : getPixelColorAttachment2(adjustedCoords.x, adjustedCoords.y);
+  auto uvAttachment = readSelectionShader ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT3;
   objid hoveredId = getIdFromColor(hoveredItemColor);
 
   if (!readSelectionShader){
@@ -1095,6 +1097,8 @@ SelectionResult readSelectionFromBuffer(bool readSelectionShader, glm::vec2 adju
   if (hoveredId != 0 && hoveredId != -16777216){
     selectionResult.id = hoveredId;
     selectionResult.color = glm::vec3(hoveredItemColor.r, hoveredItemColor.g, hoveredItemColor.b);
+    auto hoveredUv = getUVCoord(adjustedCoords.x, adjustedCoords.y, uvAttachment);
+    selectionResult.hoveredUv = glm::vec2(hoveredUv.x, hoveredUv.y);
   }
 
   for (auto &idCoordToGet : idCoordsToGet){
@@ -1115,7 +1119,7 @@ SelectionResult readSelectionFromBuffer(bool readSelectionShader, glm::vec2 adju
       result = id;
     }
 
-    auto uvCoordWithTex = getUVCoordAndTextureId(pixelCoord.x, pixelCoord.y); //     auto uvCoordWithTex = getUVCoordAndTextureId(adjustedCoords.x, adjustedCoords.y);
+    auto uvCoordWithTex = getUVCoordAndTextureId(pixelCoord.x, pixelCoord.y, uvAttachment);
     auto uvCoord = toUvCoord(uvCoordWithTex);
     resultUv = glm::vec2(uvCoord.x, uvCoord.y);
 
@@ -2400,9 +2404,21 @@ int main(int argc, char* argv[]){
         if (uiSelectionResult.id.has_value()){
           selectionResult.id = uiSelectionResult.id;
           selectionResult.color = uiSelectionResult.color;
+          selectionResult.hoveredUv = uiSelectionResult.hoveredUv;
           std::cout << "selection result: " << uiSelectionResult.id.value() << std::endl;
         }else{
           std::cout << "selection result: no value" << std::endl;
+        }
+        state.hoveredTexCoord = selectionResult.hoveredUv.value_or(glm::vec2(0.f, 0.f));
+        state.centerTexCoord = glm::vec2(0.f, 0.f);
+        for (int i = 0; i < selectionResult.uvResults.size(); i++){
+          auto& request = idCoordsToGet.at(i);
+          if (request.textureId.has_value() || request.ndix != 0.f || request.ndiy != 0.f){
+            continue;
+          }
+          if (selectionResult.uvResults.at(i).has_value()){
+            state.centerTexCoord = selectionResult.uvResults.at(i).value().resultUv;
+          }
         }
         for (int i = 0; i < selectionResult.uvResults.size(); i++){
           if (uiSelectionResult.uvResults.at(i).has_value()){

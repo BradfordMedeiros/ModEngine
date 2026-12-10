@@ -255,6 +255,16 @@ void renderCoreDebug(bool includePanel){
     ImGui::Text("%s", name.c_str());
   }
   {
+    ImGui::Text("Hovered UV: ");
+    ImGui::SameLine();
+    ImGui::Text("%s", print(state.hoveredTexCoord).c_str());
+  }
+  {
+    ImGui::Text("Center UV: ");
+    ImGui::SameLine();
+    ImGui::Text("%s", print(state.centerTexCoord).c_str());
+  }
+  {
     ImGui::Text("triangles");
     ImGui::SameLine();
     ImGui::Text("%d", statistics.numTriangles);
