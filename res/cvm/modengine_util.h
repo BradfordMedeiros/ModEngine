@@ -3,6 +3,61 @@
 
 typedef __builtin_va_list va_list;
 
+static unsigned long strlen(const char *text) {
+  const char *end = text;
+  while (*end) {
+    ++end;
+  }
+  return (unsigned long)(end - text);
+}
+
+static char *strchr(const char *text, int character) {
+  unsigned char target = (unsigned char)character;
+  for (;;) {
+    unsigned char current = (unsigned char)*text;
+    if (current == target) {
+      return (char *)text;
+    }
+    if (!current) {
+      return (char *)0;
+    }
+    ++text;
+  }
+}
+
+static char *strstr(const char *text, const char *search) {
+  if (!*search) {
+    return (char *)text;
+  }
+  for (; *text; ++text) {
+    const char *p = text;
+    const char *q = search;
+    while (*p && *q && *p == *q) {
+      ++p;
+      ++q;
+    }
+    if (!*q) {
+      return (char *)text;
+    }
+  }
+  return (char *)0;
+}
+
+static int strncmp(const char *left, const char *right, unsigned long count) {
+  while (count > 0) {
+    unsigned char a = (unsigned char)*left++;
+    unsigned char b = (unsigned char)*right++;
+    if (a != b) {
+      return (int)a - (int)b;
+    }
+    if (a == '\0') {
+      return 0;
+    }
+    --count;
+  }
+  return 0;
+}
+
 static void mod_snprintf_put_char(char *buffer, unsigned long capacity,
                                   unsigned long *written, char value) {
   if (*written + 1 < capacity) {
