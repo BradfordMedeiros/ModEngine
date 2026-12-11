@@ -205,6 +205,15 @@ std::optional<std::string> compileInput(const std::string& input, bool file, std
   std::vector<GuestHeader> headers = {
     GuestHeader { .fileName = guestApiHeaderName, .contents = guestApiHeader },
   };
+  const std::string guestUtilHeaderPath = resources::CVM_GUEST_UTIL_HEADER;
+  const auto guestUtilHeader = readFileOrPackage(guestUtilHeaderPath);
+  const auto guestUtilHeaderName = std::filesystem::path(guestUtilHeaderPath).filename().string();
+  if (guestUtilHeader.empty() || guestUtilHeaderName.empty()) {
+    error = "could not load guest C API utility header: " + guestUtilHeaderPath;
+    return std::nullopt;
+  }
+  headers.push_back(
+      GuestHeader { .fileName = guestUtilHeaderName, .contents = guestUtilHeader });
   if (!additionalVmSysCalls.header.empty()) {
     static auto headerName =  std::filesystem::path(additionalVmSysCalls.header).filename().string();
     static auto headerContents = readFileOrPackage(additionalVmSysCalls.header);
