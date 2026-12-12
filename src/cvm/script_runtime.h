@@ -16,6 +16,8 @@ struct ScriptRuntime {
   std::unordered_map<std::uint64_t, std::shared_ptr<cvm::RiscvVm>> scripts;
   std::deque<std::uint64_t> ready;
   std::uint64_t fuelPerTick = 1000;
+  double realtimeSeconds = 0.0;
+  double gameTimeSeconds = 0.0;
 };
 
 struct ScriptTick {
@@ -28,7 +30,10 @@ std::uint64_t create(ScriptRuntime& runtime, std::shared_ptr<cvm::RiscvVm> vm);
 bool destroy(ScriptRuntime& runtime, std::uint64_t id);
 bool suspend(ScriptRuntime& runtime, std::uint64_t id);
 bool resume(ScriptRuntime& runtime, std::uint64_t id);
-std::vector<ScriptTick> tick(ScriptRuntime& runtime);
+void publishEvent(ScriptRuntime& runtime, const std::string& event);
+void setTime(ScriptRuntime& runtime, double realtimeSeconds, double gameTimeSeconds);
+std::vector<ScriptTick> tick(
+    ScriptRuntime& runtime, double realtimeSeconds, double gameTimeSeconds);
 
 }
 

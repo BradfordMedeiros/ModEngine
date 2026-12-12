@@ -1258,7 +1258,7 @@ int main(int argc, char* argv[]){
    ("json", "Output C VM benchmark results as JSON", cxxopts::value<bool>()->default_value("false"))
    ("vm-program", "Run a compiled C VM program", cxxopts::value<std::string>()->default_value(""))
    ("vm-memory", "Maximum C guest memory in bytes", cxxopts::value<int>()->default_value("65536"))
-   ("vm-fuel", "Maximum guest instructions per script per frame", cxxopts::value<std::uint64_t>()->default_value("1000"))
+   ("vm-fuel", "Maximum guest instructions per script per frame", cxxopts::value<std::uint64_t>()->default_value("100000"))
    ("run-c", "Compile and run a C source file in the VM", cxxopts::value<std::string>()->default_value(""))
    ("compile-c", "Compile a C source file to a VM program", cxxopts::value<std::string>()->default_value(""))
    ("compile-c-output", "Output path for --compile-c (default: source with .mvm extension)", cxxopts::value<std::string>()->default_value(""))
@@ -1651,6 +1651,9 @@ int main(int argc, char* argv[]){
 
   modengine::scripting::ScriptRuntime scriptRuntime;
   scriptRuntime.fuelPerTick = result["vm-fuel"].as<std::uint64_t>();
+  setScriptEventSink([&scriptRuntime](const std::string& event) {
+    modengine::scripting::publishEvent(scriptRuntime, event);
+  });
   CustomApiBindings pluginApi{
     .listSceneId = listSceneId,
     .loadScene = loadScene,
@@ -2166,7 +2169,8 @@ int main(int argc, char* argv[]){
     handleMouseEvents();
 
     cBindings.onFrame();
-    modengine::scripting::tick(scriptRuntime);
+    modengine::scripting::tick(
+        scriptRuntime, timeSeconds(true), timeSeconds(false));
 
     onNetCode(netcode, onClientMessage, bootStrapperMode);
     httpServerUpdate();

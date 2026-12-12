@@ -2,6 +2,7 @@
 #define MOD_MAINAPI
 
 #include <GLFW/glfw3.h>
+#include <functional>
 #include <queue>          
 
 #include "./scene/scene_object.h"
@@ -193,6 +194,7 @@ bool isCurrentOneshot(ALuint sourceId);
 std::vector<std::string> listResources(std::string resourceType);
 
 void sendNotifyMessage(std::string message, std::any value);
+void setScriptEventSink(std::function<void(const std::string&)> sink);
 void sendAlert(std::string message);
 
 double timeSeconds(bool realtime);

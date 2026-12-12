@@ -58,6 +58,12 @@ struct RiscvVm {
   bool isSuspended = false;
   bool suspendRequested = false;
   bool yieldRequested = false;
+  std::vector<std::string> waitingEvents;
+  std::optional<std::string> triggeredEvent;
+  std::optional<double> waitingUntil;
+  bool waitingOnRealtime = false;
+  double realtimeSeconds = 0.0;
+  double gameTimeSeconds = 0.0;
 };
 
 namespace detail {

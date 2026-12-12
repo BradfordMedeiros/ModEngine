@@ -45,6 +45,25 @@ static void mod_yield(void) {
   __asm__ volatile ("li a7, 405\necall" : : : "a7");
 }
 
+static void mod_waitForEvent(const char *event) {
+  unsigned long args[6] = {(unsigned long)event};
+  (void)mod_api_call(80, args);
+}
+
+static void mod_waitForAnyEvents(const char *const *events, unsigned int count) {
+  unsigned long args[6] = {(unsigned long)events, (unsigned long)count};
+  (void)mod_api_call(81, args);
+}
+
+// Returns the required buffer length, or -1 if no event has triggered.
+static int mod_getTriggeredEvent(char *buffer, unsigned long capacity) {
+  unsigned long args[6] = {0};
+  unsigned long result[2] = {(unsigned long)buffer, capacity};
+  args[5] = (unsigned long)result;
+  unsigned long word = mod_api_call(82, args);
+  return (word & 1) ? (int)(word >> 1) : -1;
+}
+
 static int mod_isKeyDown(int key) {
   unsigned long args[6] = {(unsigned long)(unsigned int)key};
   return (int)mod_api_call(78, args);
@@ -65,6 +84,18 @@ static unsigned long mod_api_float_bits(float value) {
   bits.f = value;
   return bits.u;
 }
+
+// realtime = 0 uses game time; realtime = 1 uses wall-clock time.
+static void mod_waitForSeconds(float seconds, int realtime) {
+  unsigned long args[6] = {mod_api_float_bits(seconds), (unsigned long)(unsigned int)realtime};
+  (void)mod_api_call(83, args);
+}
+
+static void mod_publishEvent(const char *event) {
+  unsigned long args[6] = {(unsigned long)event};
+  (void)mod_api_call(84, args);
+}
+
 static void mod_drawText(const char *text, float left, float top, unsigned int font_size) {
   unsigned long args[6] = {(unsigned long)text, mod_api_float_bits(left),
                            mod_api_float_bits(top), font_size};

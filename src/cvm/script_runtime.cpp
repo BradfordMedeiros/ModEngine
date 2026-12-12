@@ -12,6 +12,8 @@ std::uint64_t create(ScriptRuntime& runtime, std::shared_ptr<cvm::RiscvVm> vm) {
   }
   const std::uint64_t id = runtime.nextId++;
   vm->scriptId = id;
+  vm->realtimeSeconds = runtime.realtimeSeconds;
+  vm->gameTimeSeconds = runtime.gameTimeSeconds;
   runtime.scripts.emplace(id, std::move(vm));
   runtime.ready.push_back(id);
   return id;
@@ -49,6 +51,9 @@ bool resume(ScriptRuntime& runtime, std::uint64_t id) {
 
   vm.isSuspended = false;
   vm.suspendRequested = false;
+  vm.waitingEvents.clear();
+  vm.triggeredEvent = std::nullopt;
+  vm.waitingUntil = std::nullopt;
 
   if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
     runtime.ready.push_back(id);
@@ -56,7 +61,46 @@ bool resume(ScriptRuntime& runtime, std::uint64_t id) {
   return true;
 }
 
-std::vector<ScriptTick> tick(ScriptRuntime& runtime) {
+void publishEvent(ScriptRuntime& runtime, const std::string& event) {
+  for (const auto& [id, vm] : runtime.scripts) {
+    if (vm && std::find(vm->waitingEvents.begin(), vm->waitingEvents.end(), event) != vm->waitingEvents.end()) {
+      vm->waitingEvents.clear();
+      vm->triggeredEvent = event;
+      vm->waitingUntil = std::nullopt;
+      vm->isSuspended = false;
+      vm->suspendRequested = false;
+      if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
+        runtime.ready.push_back(id);
+      }
+    }
+  }
+}
+
+void setTime(ScriptRuntime& runtime, double realtimeSeconds, double gameTimeSeconds) {
+  runtime.realtimeSeconds = realtimeSeconds;
+  runtime.gameTimeSeconds = gameTimeSeconds;
+
+  for (const auto& [id, vm] : runtime.scripts) {
+    if (!vm) {
+      continue;
+    }
+    vm->realtimeSeconds = realtimeSeconds;
+    vm->gameTimeSeconds = gameTimeSeconds;
+    if (vm->waitingUntil &&
+        (vm->waitingOnRealtime ? realtimeSeconds : gameTimeSeconds) >= *vm->waitingUntil) {
+      vm->waitingUntil = std::nullopt;
+      vm->isSuspended = false;
+      vm->suspendRequested = false;
+      if (std::find(runtime.ready.begin(), runtime.ready.end(), id) == runtime.ready.end()) {
+        runtime.ready.push_back(id);
+      }
+    }
+  }
+}
+
+std::vector<ScriptTick> tick(
+    ScriptRuntime& runtime, double realtimeSeconds, double gameTimeSeconds) {
+  setTime(runtime, realtimeSeconds, gameTimeSeconds);
   auto current = std::move(runtime.ready);
   runtime.ready.clear();
   std::vector<ScriptTick> results;

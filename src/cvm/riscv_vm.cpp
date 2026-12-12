@@ -3,6 +3,7 @@
 #include <libriscv/machine.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <mutex>
 #include <stdexcept>
@@ -700,6 +701,64 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
       return detail::writeResult(guest, api.isKeyDown(detail::readInt32(arguments[0])), 0);
     case 79:
       return detail::writeResult(guest, api.isMouseButtonDown(detail::readInt32(arguments[0])), 0);
+    case 80: {
+      const auto event = detail::readString(guest, arguments[0]);
+      if (event.empty()) {
+        throw std::runtime_error("cannot wait for an empty event");
+      }
+      guest.waitingEvents = {event};
+      guest.triggeredEvent = std::nullopt;
+      guest.suspendRequested = true;
+      return 0;
+    }
+    case 81: {
+      const auto eventsAddress = arguments[0];
+      const auto eventCount = arguments[1];
+      if (!eventsAddress || eventCount == 0 || eventCount > 64) {
+        throw std::runtime_error("invalid event wait list");
+      }
+      guest.waitingEvents.clear();
+      guest.waitingEvents.reserve(static_cast<std::size_t>(eventCount));
+      for (std::uint64_t i = 0; i < eventCount; ++i) {
+        const auto pointerAddress = eventsAddress + i * sizeof(std::uint64_t);
+        if (pointerAddress < eventsAddress ||
+            pointerAddress > std::numeric_limits<std::size_t>::max() - sizeof(std::uint64_t)) {
+          throw std::runtime_error("invalid event wait list pointer");
+        }
+        const auto eventAddress = detail::read64(guest, pointerAddress);
+        const auto event = detail::readString(guest, eventAddress);
+        if (event.empty()) {
+          throw std::runtime_error("cannot wait for an empty event");
+        }
+        guest.waitingEvents.push_back(event);
+      }
+      guest.triggeredEvent = std::nullopt;
+      guest.suspendRequested = true;
+      return 0;
+    }
+    case 82:
+      return detail::writeResult(guest, guest.triggeredEvent, arguments[5]);
+    case 83: {
+      const auto seconds = detail::readFloat(arguments[0]);
+      const auto realtime = detail::readBool(arguments[1]);
+      if (!std::isfinite(seconds) || seconds < 0.f) {
+        throw std::runtime_error("invalid script wait duration");
+      }
+      guest.waitingEvents.clear();
+      guest.triggeredEvent = std::nullopt;
+      guest.waitingOnRealtime = realtime;
+      guest.waitingUntil = (realtime ? guest.realtimeSeconds : guest.gameTimeSeconds) + seconds;
+      guest.suspendRequested = true;
+      return 0;
+    }
+    case 84: {
+      const auto event = detail::readString(guest, arguments[0]);
+      if (event.empty()) {
+        throw std::runtime_error("cannot publish an empty event");
+      }
+      api.sendNotifyMessage(event, std::string{});
+      return 0;
+    }
     default: 
       return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
     }

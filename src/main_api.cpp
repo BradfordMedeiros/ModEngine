@@ -4,6 +4,7 @@
 #include "./cvm/tinycc_compiler.h"
 
 #include <iostream>
+#include <functional>
 #include <utility>
 
 extern World world;
@@ -28,6 +29,10 @@ extern std::string sqlDirectory;
 extern std::vector<IdAtCoords> idCoordsToGet;
 extern std::vector<DepthAtCoord> depthsAtCoords;
 extern std::unordered_map<unsigned int, std::vector<ShaderTextureBinding>> textureBindings; 
+
+namespace {
+std::function<void(const std::string&)> scriptEventSink;
+}
 extern int currentTick;
 extern std::vector<ViewportSettings> viewports;
 extern bool strictResourceMode;
@@ -738,10 +743,17 @@ std::vector<std::string> listResources(std::string resourceType){
 }
 
 void sendNotifyMessage(std::string message, std::any value){
+  if (scriptEventSink) {
+    scriptEventSink(message);
+  }
   channelMessages.push(StringAttribute {
     .strTopic = message,
     .strValue = value,
   });
+}
+
+void setScriptEventSink(std::function<void(const std::string&)> sink) {
+  scriptEventSink = std::move(sink);
 }
 
 void sendAlert(std::string message){
