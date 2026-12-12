@@ -565,6 +565,20 @@ static void mod_setObjectAttr(int id, const mod_attribute *attribute) {
   (void)mod_api_call(74, args);
 }
 
+// Returns 1 when found and writes the result, otherwise returns 0.
+// String attributes are copied into string_buffer when capacity is nonzero.
+static int mod_getObjectAttr(int id, const char *field, mod_attribute *result,
+                             char *string_buffer, unsigned long capacity) {
+  unsigned long args[6] = {
+      (unsigned long)(unsigned int)id,
+      (unsigned long)field,
+      (unsigned long)result,
+      (unsigned long)string_buffer,
+      capacity,
+  };
+  return (int)mod_api_call(85, args);
+}
+
 // Returns the number of IDs written. value and scene may be null; initialize value with mod_attr_*.
 static unsigned int mod_getObjectsByAttr(int *results, unsigned int capacity,
                                          const char *field, const mod_attribute *value,

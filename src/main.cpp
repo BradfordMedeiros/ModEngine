@@ -1723,6 +1723,7 @@ int main(int argc, char* argv[]){
     .bindTexture = bindTexture,
     .unbindTexture = unbindTexture,
     .getGameObjNameForId = getGameObjectName,
+    .getObjectAttribute = getObjectAttribute,
     .renameGameObject = renameGameObject,
     .setGameObjectAttr = setGameObjectAttr,
     .setSingleGameObjectAttr = setSingleGameObjectAttr,

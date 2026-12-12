@@ -80,6 +80,12 @@ inline void store32(std::uint8_t* bytes, std::uint32_t value) {
   }
 }
 
+inline void store64(std::uint8_t* bytes, std::uint64_t value) {
+  for (std::size_t i = 0; i < 8; ++i) {
+    bytes[i] = static_cast<std::uint8_t>(value >> (i * 8));
+  }
+}
+
 std::int32_t readInt32(std::uint64_t word) {
   const auto bits = static_cast<std::uint32_t>(word);
   std::int32_t value;
@@ -758,6 +764,73 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
       }
       api.sendNotifyMessage(event, std::string{});
       return 0;
+    }
+    case 85: {
+      const auto objectId = detail::readInt32(arguments[0]);
+      const auto field = detail::readString(guest, arguments[1]);
+      const auto resultAddress = arguments[2];
+      if (!resultAddress || resultAddress > std::numeric_limits<std::size_t>::max() - 32) {
+        throw std::runtime_error("invalid object attribute result pointer");
+      }
+
+      const auto value = api.getObjectAttribute(objectId, field.c_str());
+      if (!value) {
+        return 0;
+      }
+
+      std::uint8_t result[32]{};
+      detail::store64(result, arguments[1]);
+      std::uint32_t type = 0;
+      std::uint64_t stringBuffer = arguments[3];
+      std::uint64_t stringCapacity = arguments[4];
+
+      if (const auto* string = std::get_if<std::string>(&*value)) {
+        type = 1;
+        if (stringCapacity > 4096) {
+          throw std::runtime_error("object attribute string buffer exceeds 4096 bytes");
+        }
+        if (stringCapacity) {
+          if (!stringBuffer) {
+            throw std::runtime_error("invalid object attribute string buffer");
+          }
+          const auto count = std::min<std::size_t>(string->size(), stringCapacity - 1);
+          std::vector<std::uint8_t> bytes(count + 1);
+          std::copy_n(string->data(), count, bytes.data());
+          if (!writeMemory(guest, detail::guestAddress(stringBuffer), bytes.data(), bytes.size())) {
+            throw std::runtime_error("invalid object attribute string buffer");
+          }
+        }
+        detail::store64(result + 16, stringBuffer);
+      } else if (const auto* number = std::get_if<float>(&*value)) {
+        type = 2;
+        detail::store32(result + 16, detail::floatBits(*number));
+      } else if (const auto* boolean = std::get_if<bool>(&*value)) {
+        type = 3;
+        detail::store32(result + 16, *boolean ? 1 : 0);
+      } else if (const auto* vector = std::get_if<glm::vec2>(&*value)) {
+        type = 4;
+        detail::store32(result + 16, detail::floatBits(vector->x));
+        detail::store32(result + 20, detail::floatBits(vector->y));
+      } else if (const auto* vector = std::get_if<glm::vec3>(&*value)) {
+        type = 5;
+        detail::store32(result + 16, detail::floatBits(vector->x));
+        detail::store32(result + 20, detail::floatBits(vector->y));
+        detail::store32(result + 24, detail::floatBits(vector->z));
+      } else if (const auto* vector = std::get_if<glm::vec4>(&*value)) {
+        type = 6;
+        detail::store32(result + 16, detail::floatBits(vector->x));
+        detail::store32(result + 20, detail::floatBits(vector->y));
+        detail::store32(result + 24, detail::floatBits(vector->z));
+        detail::store32(result + 28, detail::floatBits(vector->w));
+      } else {
+        throw std::runtime_error("unsupported object attribute type");
+      }
+
+      detail::store32(result + 8, type);
+      if (!writeMemory(guest, detail::guestAddress(resultAddress), result, sizeof(result))) {
+        throw std::runtime_error("invalid object attribute result pointer");
+      }
+      return 1;
     }
     default: 
       return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
