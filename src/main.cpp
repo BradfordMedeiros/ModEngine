@@ -1651,6 +1651,8 @@ int main(int argc, char* argv[]){
 
   modengine::scripting::ScriptRuntime scriptRuntime;
   scriptRuntime.fuelPerTick = result["vm-fuel"].as<std::uint64_t>();
+  scriptRuntime.hibernationDirectory = "../afterworld/data/save/cvm";
+  scriptRuntime.output = &std::cout;
   setScriptEventSink([&scriptRuntime](const std::string& event) {
     modengine::scripting::publishEvent(scriptRuntime, event);
   });

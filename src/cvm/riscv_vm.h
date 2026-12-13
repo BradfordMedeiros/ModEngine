@@ -57,6 +57,7 @@ struct RiscvVm {
   bool isHalted = false;
   bool isSuspended = false;
   bool suspendRequested = false;
+  bool hibernateRequested = false;
   bool yieldRequested = false;
   std::vector<std::string> waitingEvents;
   std::optional<std::string> triggeredEvent;

@@ -50,6 +50,16 @@ static void mod_waitForEvent(const char *event) {
   (void)mod_api_call(80, args);
 }
 
+static void mod_sleep_script(const char *event) {
+  unsigned long args[6] = {(unsigned long)event};
+  (void)mod_api_call(86, args);
+}
+
+static void mod_sleep_any_events(const char *const *events, unsigned int count) {
+  unsigned long args[6] = {(unsigned long)events, (unsigned long)count};
+  (void)mod_api_call(88, args);
+}
+
 static void mod_waitForAnyEvents(const char *const *events, unsigned int count) {
   unsigned long args[6] = {(unsigned long)events, (unsigned long)count};
   (void)mod_api_call(81, args);
@@ -89,6 +99,11 @@ static unsigned long mod_api_float_bits(float value) {
 static void mod_waitForSeconds(float seconds, int realtime) {
   unsigned long args[6] = {mod_api_float_bits(seconds), (unsigned long)(unsigned int)realtime};
   (void)mod_api_call(83, args);
+}
+
+static void mod_sleep_seconds(float seconds, int realtime) {
+  unsigned long args[6] = {mod_api_float_bits(seconds), (unsigned long)(unsigned int)realtime};
+  (void)mod_api_call(87, args);
 }
 
 static void mod_publishEvent(const char *event) {

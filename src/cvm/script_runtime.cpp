@@ -12,6 +12,92 @@ std::filesystem::path snapshotPath(const std::string& directory, std::uint64_t i
   return std::filesystem::path(directory) / (std::to_string(id) + ".bin");
 }
 
+void removeDormantIndex(ScriptRuntime& runtime, std::uint64_t id) {
+  const auto found = runtime.dormantScripts.find(id);
+  if (found == runtime.dormantScripts.end()) {
+    return;
+  }
+  for (const auto& event : found->second.waitingEvents) {
+    auto events = runtime.dormantByEvent.find(event);
+    if (events == runtime.dormantByEvent.end()) {
+      continue;
+    }
+    events->second.erase(id);
+    if (events->second.empty()) {
+      runtime.dormantByEvent.erase(events);
+    }
+  }
+  runtime.dormantScripts.erase(found);
+}
+
+void addDormantIndex(
+    ScriptRuntime& runtime, const cvm::RiscvVm& vm,
+    const std::string& path) {
+  removeDormantIndex(runtime, vm.scriptId);
+  runtime.dormantScripts.emplace(
+      vm.scriptId,
+      DormantScript{
+          .id = vm.scriptId,
+          .snapshotPath = path,
+          .waitingEvents = vm.waitingEvents,
+          .waitingUntil = vm.waitingUntil,
+          .waitingOnRealtime = vm.waitingOnRealtime,
+      });
+  for (const auto& event : vm.waitingEvents) {
+    runtime.dormantByEvent[event].insert(vm.scriptId);
+  }
+}
+
+std::ostream& runtimeOutput(ScriptRuntime& runtime) {
+  return runtime.output ? *runtime.output : std::cerr;
+}
+
+bool restoreDormant(
+    ScriptRuntime& runtime, std::uint64_t id, std::ostream& output,
+    std::optional<std::string> event) {
+  const auto dormant = runtime.dormantScripts.find(id);
+  if (dormant == runtime.dormantScripts.end()) {
+    return false;
+  }
+
+  std::string error;
+  auto vm = cvm::loadFromFile(dormant->second.snapshotPath, output, error);
+  if (!vm) {
+    std::cerr << "script runtime: failed to wakeup CVM script "
+              << id << ": " << error << std::endl;
+    return false;
+  }
+  if (vm->scriptId != id) {
+    std::cerr << "script runtime: CVM snapshot script ID does not match "
+              << id << std::endl;
+    return false;
+  }
+
+  vm->isSuspended = false;
+  vm->suspendRequested = false;
+  vm->hibernateRequested = false;
+  vm->realtimeSeconds = runtime.realtimeSeconds;
+  vm->gameTimeSeconds = runtime.gameTimeSeconds;
+  vm->waitingEvents.clear();
+  vm->waitingUntil = std::nullopt;
+  vm->triggeredEvent = std::move(event);
+
+  runtime.nextId = std::max(runtime.nextId, id + 1);
+  const auto path = dormant->second.snapshotPath;
+  runtime.scripts.emplace(id, std::move(vm));
+  runtime.ready.push_back(id);
+  removeDormantIndex(runtime, id);
+
+  std::error_code removeError;
+  std::filesystem::remove(path, removeError);
+  if (removeError) {
+    std::cerr << "script runtime: CVM " << id
+              << " woke up but snapshot could not be removed: "
+              << removeError.message() << std::endl;
+  }
+  return true;
+}
+
 } // namespace
 
 std::uint64_t create(ScriptRuntime& runtime, std::shared_ptr<cvm::RiscvVm> vm) {
@@ -59,6 +145,7 @@ bool resume(ScriptRuntime& runtime, std::uint64_t id) {
 
   vm.isSuspended = false;
   vm.suspendRequested = false;
+  vm.hibernateRequested = false;
   vm.waitingEvents.clear();
   vm.triggeredEvent = std::nullopt;
   vm.waitingUntil = std::nullopt;
@@ -113,6 +200,8 @@ bool sleep(ScriptRuntime& runtime, std::uint64_t id, const std::string& director
       return false;
     }
 
+    runtime.hibernationDirectory = directory;
+    addDormantIndex(runtime, vm, path.string());
     runtime.ready.erase(std::remove(runtime.ready.begin(), runtime.ready.end(), id), runtime.ready.end());
     runtime.scripts.erase(found);
     return true;
@@ -125,7 +214,7 @@ bool sleep(ScriptRuntime& runtime, std::uint64_t id, const std::string& director
   }
 }
 
-bool wakeup(ScriptRuntime& runtime, std::uint64_t id, const std::string& directory, std::ostream& output) {
+bool wakeup(ScriptRuntime& runtime, std::uint64_t id, const std::string& directory) {
   if (runtime.scripts.find(id) != runtime.scripts.end()) {
     std::cerr << "script runtime: CVM script is already resident "
               << id << std::endl;
@@ -133,35 +222,49 @@ bool wakeup(ScriptRuntime& runtime, std::uint64_t id, const std::string& directo
   }
 
   const auto path = snapshotPath(directory, id);
-  std::string error;
-  auto vm = cvm::loadFromFile(path.string(), output, error);
-  if (!vm) {
-    std::cerr << "script runtime: failed to wakeup CVM script "
-              << id << ": " << error << std::endl;
+  if (runtime.dormantScripts.find(id) == runtime.dormantScripts.end()) {
+    runtime.dormantScripts.emplace(
+        id, DormantScript{.id = id, .snapshotPath = path.string()});
+  }
+  if (!restoreDormant(runtime, id, runtimeOutput(runtime), std::nullopt)) {
     return false;
   }
-  if (vm->scriptId != id) {
-    std::cerr << "script runtime: CVM snapshot script ID does not match "
-              << id << std::endl;
-    return false;
-  }
-
-  vm->isSuspended = false;
-  vm->suspendRequested = false;
-  vm->waitingEvents.clear();
-  vm->triggeredEvent = std::nullopt;
-  vm->waitingUntil = std::nullopt;
   runtime.nextId = std::max(runtime.nextId, id + 1);
-  runtime.scripts.emplace(id, std::move(vm));
-  runtime.ready.push_back(id);
-
-  std::error_code removeError;
-  std::filesystem::remove(path, removeError);
-  if (removeError) {
-    std::cerr << "script runtime: CVM " << id << " woke up but snapshot could not be removed: " << removeError.message() << std::endl;
-    return false;
-  }
   return true;
+}
+
+std::size_t sleepAll(ScriptRuntime& runtime, const std::string& directory) {
+  std::vector<std::uint64_t> ids;
+  ids.reserve(runtime.scripts.size());
+  for (const auto& [id, vm] : runtime.scripts) {
+    if (vm) {
+      ids.push_back(id);
+    }
+  }
+
+  std::size_t count = 0;
+  for (const auto id : ids) {
+    if (sleep(runtime, id, directory)) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+std::size_t wakeupAll(ScriptRuntime& runtime, const std::string& directory) {
+  std::vector<std::uint64_t> ids;
+  ids.reserve(runtime.dormantScripts.size());
+  for (const auto& [id, dormant] : runtime.dormantScripts) {
+    ids.push_back(id);
+  }
+
+  std::size_t count = 0;
+  for (const auto id : ids) {
+    if (wakeup(runtime, id, directory)) {
+      ++count;
+    }
+  }
+  return count;
 }
 
 void publishEvent(ScriptRuntime& runtime, const std::string& event) {
@@ -176,6 +279,15 @@ void publishEvent(ScriptRuntime& runtime, const std::string& event) {
         runtime.ready.push_back(id);
       }
     }
+  }
+  const auto dormant = runtime.dormantByEvent.find(event);
+  if (dormant == runtime.dormantByEvent.end()) {
+    return;
+  }
+  const auto ids = std::vector<std::uint64_t>(
+      dormant->second.begin(), dormant->second.end());
+  for (const auto id : ids) {
+    restoreDormant(runtime, id, runtimeOutput(runtime), event);
   }
 }
 
@@ -197,6 +309,18 @@ void setTime(ScriptRuntime& runtime, double realtimeSeconds, double gameTimeSeco
         runtime.ready.push_back(id);
       }
     }
+  }
+
+  std::vector<std::uint64_t> dormantToWake;
+  for (const auto& [id, dormant] : runtime.dormantScripts) {
+    if (dormant.waitingUntil &&
+        (dormant.waitingOnRealtime ? realtimeSeconds : gameTimeSeconds) >=
+            *dormant.waitingUntil) {
+      dormantToWake.push_back(id);
+    }
+  }
+  for (const auto id : dormantToWake) {
+    restoreDormant(runtime, id, runtimeOutput(runtime), std::nullopt);
   }
 }
 
@@ -224,6 +348,18 @@ std::vector<ScriptTick> tick(ScriptRuntime& runtime, double realtimeSeconds, dou
     results.push_back(ScriptTick{id, result, vm->instructions - before});
     if (vm->isHalted || result == RunResult::Faulted) {
       vmsToRemove.push_back(id);
+    }
+
+    if (vm->hibernateRequested) {
+      if (!sleep(runtime, id, runtime.hibernationDirectory)) {
+        vm->hibernateRequested = false;
+        vm->isSuspended = false;
+        if (std::find(runtime.ready.begin(), runtime.ready.end(), id) ==
+            runtime.ready.end()) {
+          runtime.ready.push_back(id);
+        }
+      }
+      continue;
     }
 
     auto remaining = runtime.scripts.find(id);

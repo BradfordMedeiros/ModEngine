@@ -833,6 +833,61 @@ std::uint64_t dispatchVmSyscalls(RiscvVm& guest, std::uint32_t id, const std::ar
       }
       return 1;
     }
+    case 86: {
+      const auto event = detail::readString(guest, arguments[0]);
+      if (event.empty()) {
+        throw std::runtime_error("cannot hibernate on an empty event");
+      }
+      guest.waitingEvents = {event};
+      guest.triggeredEvent = std::nullopt;
+      guest.waitingUntil = std::nullopt;
+      guest.hibernateRequested = true;
+      guest.suspendRequested = true;
+      return 0;
+    }
+    case 87: {
+      const auto seconds = detail::readFloat(arguments[0]);
+      const auto realtime = detail::readBool(arguments[1]);
+      if (!std::isfinite(seconds) || seconds < 0.f) {
+        throw std::runtime_error("invalid CVM hibernation duration");
+      }
+      guest.waitingEvents.clear();
+      guest.triggeredEvent = std::nullopt;
+      guest.waitingOnRealtime = realtime;
+      guest.waitingUntil =
+          (realtime ? guest.realtimeSeconds : guest.gameTimeSeconds) + seconds;
+      guest.hibernateRequested = true;
+      guest.suspendRequested = true;
+      return 0;
+    }
+    case 88: {
+      const auto eventsAddress = arguments[0];
+      const auto eventCount = arguments[1];
+      if (!eventsAddress || eventCount == 0 || eventCount > 64) {
+        throw std::runtime_error("invalid event hibernation list");
+      }
+      guest.waitingEvents.clear();
+      guest.waitingEvents.reserve(static_cast<std::size_t>(eventCount));
+      for (std::uint64_t i = 0; i < eventCount; ++i) {
+        const auto pointerAddress = eventsAddress + i * sizeof(std::uint64_t);
+        if (pointerAddress < eventsAddress ||
+            pointerAddress > std::numeric_limits<std::size_t>::max() -
+                                 sizeof(std::uint64_t)) {
+          throw std::runtime_error("invalid event hibernation list pointer");
+        }
+        const auto eventAddress = detail::read64(guest, pointerAddress);
+        const auto event = detail::readString(guest, eventAddress);
+        if (event.empty()) {
+          throw std::runtime_error("cannot hibernate on an empty event");
+        }
+        guest.waitingEvents.push_back(event);
+      }
+      guest.triggeredEvent = std::nullopt;
+      guest.waitingUntil = std::nullopt;
+      guest.hibernateRequested = true;
+      guest.suspendRequested = true;
+      return 0;
+    }
     default: 
       return additionalVmSysCalls.dispatchVmSyscalls(guest, id, arguments);
     }
