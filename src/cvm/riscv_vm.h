@@ -81,6 +81,9 @@ std::uint64_t writeResult(RiscvVm& vm, std::optional<std::string> value, std::ui
 
 void init(RiscvVm& vm, std::string program, std::ostream& output, scripting::VmLimits limits = {});
 scripting::RunResult run(RiscvVm& vm, std::uint64_t fuel);
+bool saveToFile(const RiscvVm& vm, const std::string& path, std::string& error);
+std::shared_ptr<RiscvVm> loadFromFile(
+    const std::string& path, std::ostream& output, std::string& error);
 bool readMemory(const RiscvVm& vm, std::size_t address, std::uint8_t* destination, std::size_t size);
 bool writeMemory(RiscvVm& vm, std::size_t address, const std::uint8_t* source, std::size_t size);
 

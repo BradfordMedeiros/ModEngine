@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <ostream>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -30,6 +32,8 @@ std::uint64_t create(ScriptRuntime& runtime, std::shared_ptr<cvm::RiscvVm> vm);
 bool destroy(ScriptRuntime& runtime, std::uint64_t id);
 bool suspend(ScriptRuntime& runtime, std::uint64_t id);
 bool resume(ScriptRuntime& runtime, std::uint64_t id);
+bool sleep(ScriptRuntime& runtime, std::uint64_t id, const std::string& directory);
+bool wakeup(ScriptRuntime& runtime, std::uint64_t id, const std::string& directory, std::ostream& output);
 void publishEvent(ScriptRuntime& runtime, const std::string& event);
 void setTime(ScriptRuntime& runtime, double realtimeSeconds, double gameTimeSeconds);
 std::vector<ScriptTick> tick(

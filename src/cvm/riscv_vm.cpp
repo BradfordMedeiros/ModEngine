@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <mutex>
 #include <stdexcept>
@@ -920,6 +921,200 @@ void init(RiscvVm& vm, std::string program, std::ostream& output, scripting::VmL
   vm.output = &output;
   vm.memoryLimit = limits.memoryBytes - limits.memoryBytes % 4096;
   vm.stackLimit = limits.maxStackValues;
+}
+
+namespace {
+
+constexpr std::uint64_t snapshotMagic = 0x415743564d534e50;
+constexpr std::uint32_t snapshotVersion = 1;
+constexpr std::size_t maxSnapshotSize = 512 * 1024 * 1024;
+
+template <typename T>
+void writeSnapshotValue(std::ostream& file, const T& value) {
+  static_assert(std::is_trivially_copyable_v<T>);
+  file.write(reinterpret_cast<const char*>(&value), sizeof(T));
+  if (!file) {
+    throw std::runtime_error("could not write CVM snapshot");
+  }
+}
+
+template <typename T>
+T readSnapshotValue(std::istream& file) {
+  static_assert(std::is_trivially_copyable_v<T>);
+  T value;
+  file.read(reinterpret_cast<char*>(&value), sizeof(T));
+  if (!file) {
+    throw std::runtime_error("could not read CVM snapshot");
+  }
+  return value;
+}
+
+void writeSnapshotString(std::ostream& file, const std::string& value) {
+  const auto size = static_cast<std::uint64_t>(value.size());
+  writeSnapshotValue(file, size);
+  file.write(value.data(), static_cast<std::streamsize>(value.size()));
+  if (!file) {
+    throw std::runtime_error("could not write CVM snapshot");
+  }
+}
+
+std::string readSnapshotString(std::istream& file) {
+  const auto size = readSnapshotValue<std::uint64_t>(file);
+  if (size > maxSnapshotSize) {
+    throw std::runtime_error("CVM snapshot value is too large");
+  }
+  std::string value(static_cast<std::size_t>(size), '\0');
+  file.read(value.data(), static_cast<std::streamsize>(value.size()));
+  if (!file) {
+    throw std::runtime_error("could not read CVM snapshot");
+  }
+  return value;
+}
+
+void writeSnapshotBytes(
+    std::ostream& file, const std::vector<std::uint8_t>& bytes) {
+  writeSnapshotValue(file, static_cast<std::uint64_t>(bytes.size()));
+  file.write(
+      reinterpret_cast<const char*>(bytes.data()),
+      static_cast<std::streamsize>(bytes.size()));
+  if (!file) {
+    throw std::runtime_error("could not write CVM snapshot");
+  }
+}
+
+std::vector<std::uint8_t> readSnapshotBytes(std::istream& file) {
+  const auto size = readSnapshotValue<std::uint64_t>(file);
+  if (size > maxSnapshotSize) {
+    throw std::runtime_error("CVM snapshot value is too large");
+  }
+  std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+  file.read(
+      reinterpret_cast<char*>(bytes.data()),
+      static_cast<std::streamsize>(bytes.size()));
+  if (!file) {
+    throw std::runtime_error("could not read CVM snapshot");
+  }
+  return bytes;
+}
+
+} // namespace
+
+bool saveToFile(const RiscvVm& vm, const std::string& path, std::string& error) {
+  try {
+    if (!vm.machine) {
+      throw std::runtime_error("cannot save CVM without a machine");
+    }
+
+    if (vm.isHalted || vm.error) {
+      throw std::runtime_error("cannot save halted or faulted CVM");
+    }
+
+    std::vector<std::uint8_t> machineState;
+    vm.machine->machine->serialize_to(machineState);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) {
+      throw std::runtime_error("could not open CVM snapshot for writing");
+    }
+
+    writeSnapshotValue(file, snapshotMagic);
+    writeSnapshotValue(file, snapshotVersion);
+    writeSnapshotValue(file, vm.scriptId);
+    writeSnapshotValue(file, static_cast<std::uint64_t>(vm.memoryLimit));
+    writeSnapshotValue(file, static_cast<std::uint64_t>(vm.stackLimit));
+    writeSnapshotValue(file, vm.realtimeSeconds);
+    writeSnapshotValue(file, vm.gameTimeSeconds);
+    writeSnapshotValue(file, static_cast<std::uint8_t>(vm.waitingOnRealtime));
+    writeSnapshotValue(file, static_cast<std::uint8_t>(vm.waitingUntil.has_value()));
+    if (vm.waitingUntil) {
+      writeSnapshotValue(file, *vm.waitingUntil);
+    }
+    writeSnapshotValue(file, static_cast<std::uint8_t>(vm.triggeredEvent.has_value()));
+    if (vm.triggeredEvent) {
+      writeSnapshotString(file, *vm.triggeredEvent);
+    }
+    writeSnapshotValue(file, static_cast<std::uint64_t>(vm.waitingEvents.size()));
+    for (const auto& event : vm.waitingEvents) {
+      writeSnapshotString(file, event);
+    }
+    writeSnapshotString(file, vm.machine->binary);
+    writeSnapshotBytes(file, machineState);
+    return true;
+  } catch (const std::exception& exception) {
+    error = exception.what();
+    return false;
+  }
+}
+
+std::shared_ptr<RiscvVm> loadFromFile(
+    const std::string& path, std::ostream& output, std::string& error) {
+  try {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+      throw std::runtime_error("could not open CVM snapshot");
+    }
+    if (readSnapshotValue<std::uint64_t>(file) != snapshotMagic) {
+      throw std::runtime_error("invalid CVM snapshot magic");
+    }
+    if (readSnapshotValue<std::uint32_t>(file) != snapshotVersion) {
+      throw std::runtime_error("unsupported CVM snapshot version");
+    }
+
+    const auto scriptId = readSnapshotValue<std::uint64_t>(file);
+    const auto memoryLimit = static_cast<std::size_t>(
+        readSnapshotValue<std::uint64_t>(file));
+    const auto stackLimit = static_cast<std::size_t>(
+        readSnapshotValue<std::uint64_t>(file));
+    const auto realtimeSeconds = readSnapshotValue<double>(file);
+    const auto gameTimeSeconds = readSnapshotValue<double>(file);
+    const bool waitingOnRealtime =
+        readSnapshotValue<std::uint8_t>(file) != 0;
+    std::optional<double> waitingUntil;
+    std::optional<std::string> triggeredEvent;
+
+    if (readSnapshotValue<std::uint8_t>(file) != 0) {
+      waitingUntil = readSnapshotValue<double>(file);
+    }
+
+    if (readSnapshotValue<std::uint8_t>(file) != 0) {
+      triggeredEvent = readSnapshotString(file);
+    }
+
+    const auto eventCount = readSnapshotValue<std::uint64_t>(file);
+    if (eventCount > maxSnapshotSize) {
+      throw std::runtime_error("CVM snapshot event list is too large");
+    }
+    std::vector<std::string> waitingEvents;
+    waitingEvents.reserve(static_cast<std::size_t>(eventCount));
+    for (std::uint64_t i = 0; i < eventCount; ++i) {
+      waitingEvents.push_back(readSnapshotString(file));
+    }
+
+    const auto program = readSnapshotString(file);
+    const auto machineState = readSnapshotBytes(file);
+
+    scripting::VmLimits limits;
+    limits.memoryBytes = memoryLimit;
+    limits.maxStackValues = stackLimit;
+    auto vm = std::make_shared<RiscvVm>();
+    init(*vm, program, output, limits);
+    if (vm->machine->machine->deserialize_from(machineState) != 0) {
+      throw std::runtime_error("could not restore CVM machine state");
+    }
+    vm->scriptId = scriptId;
+    vm->realtimeSeconds = realtimeSeconds;
+    vm->gameTimeSeconds = gameTimeSeconds;
+    vm->waitingOnRealtime = waitingOnRealtime;
+    vm->waitingUntil = waitingUntil;
+    vm->triggeredEvent = triggeredEvent;
+    vm->waitingEvents = std::move(waitingEvents);
+    vm->suspendRequested = false;
+    vm->yieldRequested = false;
+    vm->error = std::nullopt;
+    return vm;
+  } catch (const std::exception& exception) {
+    error = exception.what();
+    return nullptr;
+  }
 }
 
 scripting::RunResult run(RiscvVm& vm, std::uint64_t fuel) {
