@@ -18,6 +18,7 @@ void renderDisplayBinding(bool includePanel);
 void renderFontWidget(bool includePanel);
 void renderFontBindingWidget(bool includePanel);
 void renderColorWidget(bool includePanel);
+void renderSteamPanel(bool includePanel);
 
 void renderMeshPointEditorWidget(bool includePanel);
 void renderOrbUiPointEditorWidget(bool includePanel);

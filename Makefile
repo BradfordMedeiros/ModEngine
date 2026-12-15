@@ -30,6 +30,7 @@ build: ./lib/ffmpeg_n4.4.1
 	@cp -L ./lib/ffmpeg_n4.4.1/build/lib/libswresample.so.3 ./build/runtime_libs
 	@cp -L ./lib/ffmpeg_n4.4.1/build/lib/libswscale.so.5 ./build/runtime_libs
 	@cp -L $(LIBVPX_SO) ./build/runtime_libs/
+	@cp -L ./lib/steam/redistributable_bin/linux64/libsteam_api.so ./build/runtime_libs/
 
 clean:
 	@rm -r ./build

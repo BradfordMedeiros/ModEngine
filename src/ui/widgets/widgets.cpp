@@ -1,4 +1,5 @@
 #include "./widgets.h"
+#include "../../steam.h"
 
 #include <algorithm>
 #include <charconv>
@@ -26,6 +27,7 @@ std::optional<std::string> ScenegraphView(std::string directory, FILE_EXTENSION_
                 if (model.has_value()){
                   selectedModel = model;
                 }
+
                 ImGui::TreePop();
             }
         }
@@ -210,6 +212,99 @@ void renderRenderPanel(bool includePanel){
 
 
   if (includePanel){
+    ImGui::End();
+  }
+}
+
+void renderSteamPanel(bool includePanel) {
+  static std::string richPresenceKey;
+  static std::string richPresenceValue;
+  static std::string richPresenceResult;
+  static std::string achievement;
+  static std::string achievementResult;
+
+  if (includePanel) {
+    ImGui::Begin("Steam");
+  }
+
+  const bool connected = modengine::steam::isAvailable();
+  ImGui::Text("Connection: ");
+  ImGui::SameLine();
+  ImGui::TextColored(
+    connected ? ImVec4(0.35f, 1.f, 0.35f, 1.f) : ImVec4(1.f, 0.35f, 0.35f, 1.f),
+    "%s",
+    connected ? "Connected" : "Unavailable"
+  );
+
+  const auto userInfo = modengine::steam::getUserInfo();
+  if (userInfo.has_value()) {
+    ImGui::Text("Username: %s", userInfo->username.empty() ? "Unavailable" : userInfo->username.c_str());
+  } else {
+    ImGui::Text("Username: Unavailable");
+  }
+
+  ImGui::Separator();
+  ImGui::Text("Raw Rich Presence");
+  ImGui::InputText("Key", &richPresenceKey);
+  ImGui::InputText("Value", &richPresenceValue);
+
+  if (ImGui::Button("Submit Rich Presence")) {
+    if (!connected) {
+      richPresenceResult = "Steam is unavailable";
+    } else if (richPresenceKey.empty()) {
+      richPresenceResult = "Key cannot be empty";
+    } else if (modengine::steam::setRichPresence(
+        modengine::steam::Presence{ richPresenceKey, richPresenceValue }
+      )) {
+      richPresenceResult = "Rich Presence submitted";
+    } else {
+      richPresenceResult = "Steam rejected the Rich Presence update";
+    }
+  }
+
+  if (!richPresenceResult.empty()) {
+    ImGui::Text("%s", richPresenceResult.c_str());
+  }
+
+  ImGui::Separator();
+  ImGui::Text("Steam Achievement");
+  ImGui::InputText("Achievement", &achievement);
+
+  if (ImGui::Button("Unlock Achievement")) {
+    if (achievement.empty()) {
+      achievementResult = "Achievement cannot be empty";
+    } else if (modengine::steam::unlockAchievement(achievement)) {
+      achievementResult = "Achievement unlock submitted";
+    } else {
+      achievementResult = "Steam rejected the achievement update";
+    }
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Lock Achievement")) {
+    if (achievement.empty()) {
+      achievementResult = "Achievement cannot be empty";
+    } else if (modengine::steam::lockAchievement(achievement)) {
+      achievementResult = "Achievement lock submitted";
+    } else {
+      achievementResult = "Steam rejected the achievement update";
+    }
+  }
+
+  if (!achievementResult.empty()) {
+    ImGui::Text("%s", achievementResult.c_str());
+  }
+
+  if (ImGui::Button("Show Steam Achievements")) {
+    if (!connected) {
+      achievementResult = "Steam is unavailable";
+    } else if (modengine::steam::showAchievements()) {
+      achievementResult = "Steam achievements overlay opened";
+    } else {
+      achievementResult = "Steam rejected the overlay request";
+    }
+  }
+
+  if (includePanel) {
     ImGui::End();
   }
 }

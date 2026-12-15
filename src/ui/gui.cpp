@@ -160,6 +160,9 @@ void initUi(){
         registerWidget("Color", "widgets", [](bool includePanel, std::optional<objid> objectToDetail, std::optional<objid> sceneId) -> void {
             renderColorWidget(includePanel);
         });
+        registerWidget("Steam", "widgets", [](bool includePanel, std::optional<objid> objectToDetail, std::optional<objid> sceneId) -> void {
+            renderSteamPanel(includePanel);
+        });
 
         registerWidget("Point Mesh Generator", "widgets", [](bool includePanel, std::optional<objid> objectToDetail, std::optional<objid> sceneId) -> void {
             renderMeshPointEditorWidget(includePanel);

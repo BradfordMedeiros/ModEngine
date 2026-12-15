@@ -36,6 +36,7 @@
 #include "./cvm/script_start.h"
 #include "./cvm/tinycc_compiler.h"
 #include "./cvm/benchmarks/benchmark.h"
+#include "./steam.h"
 
 #ifdef ADDITIONAL_SRC_HEADER
   #include STR(ADDITIONAL_SRC_HEADER)
@@ -1519,6 +1520,10 @@ int main(int argc, char* argv[]){
 
   std::cout << "LIFECYCLE: program starting" << std::endl;
 
+  if (modengine::steam::initialize()) {
+   //return 0;
+  }
+
   state.fullscreen = result["fullscreen"].as<bool>(); // merge flags and world.state concept
 
   // have this before createing the state since depends on debuggerDrawer
@@ -2114,6 +2119,10 @@ int main(int argc, char* argv[]){
       goto cleanup;
     }
 
+    if (modengine::steam::runCallbacks()){
+      goto cleanup;
+    }
+
     auto deltaTime = timePlayback.getDeltaTime();
     std::cout << "deltaTime diff: " << deltaTime << std::endl;
     
@@ -2673,6 +2682,7 @@ int main(int argc, char* argv[]){
     }
     deinitPhysics(world.physicsEnvironment); 
     stopSoundSystem();
+    modengine::steam::shutdown();
     glfwTerminate(); 
     stbi_image_free(images[0].pixels);
 

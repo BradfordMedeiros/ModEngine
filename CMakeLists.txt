@@ -56,6 +56,8 @@ endif()
 if (NOT BUILDTEST)
   file(GLOB_RECURSE source_list CONFIGURE_DEPENDS "${SRC_DIR}/*.cpp")
   add_executable(${PROJECT_NAME} ${source_list} ${additional_source_list})
+  target_include_directories(${PROJECT_NAME} PRIVATE "${LIB_DIR}/steam/public")
+  target_link_libraries(${PROJECT_NAME} "${LIB_DIR}/steam/redistributable_bin/linux64/libsteam_api.so")
 
 else()
   message("Peforming Build Test")
