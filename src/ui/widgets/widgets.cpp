@@ -222,6 +222,14 @@ void renderSteamPanel(bool includePanel) {
   static std::string richPresenceResult;
   static std::string achievement;
   static std::string achievementResult;
+  static std::string leaderboardName;
+  static std::string leaderboardResult;
+  static std::int32_t leaderboardScore = 0;
+  static std::uint64_t leaderboardHandle = 0;
+  static std::optional<modengine::steam::LeaderboardInfo> leaderboardInfo;
+  static std::int32_t leaderboardScoreStart = 1;
+  static std::int32_t leaderboardScoreEnd = 10;
+  static std::vector<modengine::steam::LeaderboardScore> leaderboardScores;
 
   if (includePanel) {
     ImGui::Begin("Steam");
@@ -304,6 +312,17 @@ void renderSteamPanel(bool includePanel) {
     }
   }
 
+  ImGui::SameLine();
+  if (ImGui::Button("Show Steam Leaderboards")) {
+    if (!connected) {
+      achievementResult = "Steam is unavailable";
+    } else if (modengine::steam::showLeaderboards()) {
+      achievementResult = "Steam leaderboards overlay opened";
+    } else {
+      achievementResult = "Steam rejected the leaderboards overlay request";
+    }
+  }
+
   ImGui::Separator();
   ImGui::Text("Steam Cloud Saves");
   const bool cloudAvailable = modengine::steam::isCloudAvailable();
@@ -315,6 +334,128 @@ void renderSteamPanel(bool includePanel) {
     } else {
       for (auto& file : cloudFiles) {
         ImGui::BulletText("%s (%d bytes)", file.name.c_str(), file.size);
+      }
+    }
+  }
+
+  ImGui::Separator();
+  ImGui::Text("Steam Leaderboard");
+  ImGui::InputText("Leaderboard Name", &leaderboardName);
+
+  if (ImGui::Button("Find Leaderboard")) {
+    leaderboardHandle = 0;
+    leaderboardInfo.reset();
+    leaderboardScores.clear();
+    if (leaderboardName.empty()) {
+      leaderboardResult = "Leaderboard name cannot be empty";
+    } else if (!modengine::steam::leaderboardFind(
+      leaderboardName,
+      [&](bool found, std::uint64_t handle) {
+        if (!found) {
+          leaderboardResult = "Leaderboard was not found";
+          return;
+        }
+        leaderboardHandle = handle;
+        leaderboardInfo = modengine::steam::leaderboardGetInfo(handle);
+        leaderboardResult = "Leaderboard found: " + leaderboardName;
+      }
+    )) {
+      leaderboardResult = "Leaderboard lookup could not be started";
+    } else {
+      leaderboardResult = "Leaderboard lookup pending";
+    }
+  }
+
+  ImGui::SameLine();
+  if (ImGui::Button("Create Numeric Leaderboard")) {
+    leaderboardHandle = 0;
+    leaderboardInfo.reset();
+    leaderboardScores.clear();
+    if (leaderboardName.empty()) {
+      leaderboardResult = "Leaderboard name cannot be empty";
+    } else if (!modengine::steam::leaderboardCreateNumeric(
+      leaderboardName,
+      [&](bool created, std::uint64_t handle) {
+        if (!created) {
+          leaderboardResult = "Numeric leaderboard could not be created";
+          return;
+        }
+        leaderboardHandle = handle;
+        leaderboardInfo = modengine::steam::leaderboardGetInfo(handle);
+        leaderboardResult = "Numeric leaderboard ready: " + leaderboardName;
+      }
+    )) {
+      leaderboardResult = "Leaderboard creation could not be started";
+    } else {
+      leaderboardResult = "Leaderboard creation pending";
+    }
+  }
+
+  if (!leaderboardResult.empty()) {
+    ImGui::Text("%s", leaderboardResult.c_str());
+  }
+
+  if (leaderboardInfo.has_value()) {
+    const auto& info = leaderboardInfo.value();
+    ImGui::Text("Name: %s", info.name.c_str());
+    ImGui::Text("Entries: %d", info.entryCount);
+    ImGui::Text("Sort: %s", info.ascending ? "Ascending" : "Descending");
+    ImGui::Text("Display: %s", info.displayType.c_str());
+  }
+
+  ImGui::InputInt("Score Start", &leaderboardScoreStart);
+  ImGui::InputInt("Score End", &leaderboardScoreEnd);
+  if (ImGui::Button("Load Leaderboard Scores")) {
+    if (!modengine::steam::leaderboardLoadScores(
+      leaderboardName,
+      leaderboardScoreStart,
+      leaderboardScoreEnd,
+      [&](bool loaded, modengine::steam::LeaderboardData data) {
+        if (!loaded) {
+          leaderboardResult = "Leaderboard scores could not be loaded";
+          return;
+        }
+        leaderboardHandle = data.handle;
+        leaderboardInfo = std::move(data.info);
+        leaderboardScores = std::move(data.scores);
+        leaderboardResult = "Leaderboard scores loaded";
+      }
+    )) {
+      leaderboardResult = "Leaderboard score download could not be started";
+    } else {
+      leaderboardResult = "Leaderboard score download pending";
+    }
+  }
+
+  modengine::steam::leaderboardRefreshScoreUsernames(leaderboardScores);
+  for (const auto& score : leaderboardScores) {
+    ImGui::BulletText(
+      "Rank %d: %s - %d (Steam ID %llu)",
+      score.rank,
+      score.username.empty() ? "Unknown user" : score.username.c_str(),
+      score.score,
+      static_cast<unsigned long long>(score.steamId)
+    );
+  }
+
+  if (leaderboardHandle != 0) {
+    ImGui::InputInt("Score", &leaderboardScore);
+    if (ImGui::Button("Submit Numeric Score")) {
+      if (!modengine::steam::leaderboardSubmitNumericScore(
+        leaderboardHandle,
+        leaderboardScore,
+        [&](bool submitted, std::int32_t newRank, std::int32_t previousRank) {
+          if (!submitted) {
+            leaderboardResult = "Score submission failed";
+            return;
+          }
+          leaderboardResult = "Score submitted (rank " + std::to_string(newRank) + ", previous rank " + std::to_string(previousRank) + ")";
+          leaderboardInfo = modengine::steam::leaderboardGetInfo(leaderboardHandle);
+        }
+      )) {
+        leaderboardResult = "Score submission could not be started";
+      } else {
+        leaderboardResult = "Score submission pending";
       }
     }
   }
