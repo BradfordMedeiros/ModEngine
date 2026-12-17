@@ -304,6 +304,21 @@ void renderSteamPanel(bool includePanel) {
     }
   }
 
+  ImGui::Separator();
+  ImGui::Text("Steam Cloud Saves");
+  const bool cloudAvailable = modengine::steam::isCloudAvailable();
+  ImGui::Text("Cloud: %s",  cloudAvailable ? "Available" : "Unavailable");
+  if (cloudAvailable) {
+    auto cloudFiles = modengine::steam::listCloudSaves();
+    if (cloudFiles.empty()) {
+      ImGui::Text("No cloud files");
+    } else {
+      for (auto& file : cloudFiles) {
+        ImGui::BulletText("%s (%d bytes)", file.name.c_str(), file.size);
+      }
+    }
+  }
+
   if (includePanel) {
     ImGui::End();
   }
