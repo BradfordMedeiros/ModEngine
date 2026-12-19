@@ -1283,7 +1283,7 @@ int main(int argc, char* argv[]){
    ("compile", "Path of map file to compile", cxxopts::value<std::string>() -> default_value(""))
    ("template", "Path of template for file to compile map file", cxxopts::value<std::string>() -> default_value(""))
    ("temp", "Compile temp.rawscene", cxxopts::value<bool>()->default_value("false"))
-
+   ("export-steam", "Export steam config", cxxopts::value<std::string>()->default_value(""))
    ("h,help", "Print help")
   ;        
 
@@ -1436,6 +1436,11 @@ int main(int argc, char* argv[]){
     }
     packageDirectory(package.c_str(), filesToInclude);
     exit(0);
+  }
+
+  auto exportSteam = result["export-steam"].as<std::string>();
+  if (exportSteam != ""){
+    exportSteamConfig(exportSteam); // TODO kind of weird to have here but....w/e fix later maybe
   }
 
   auto filewatch = watchFiles(result["watch"].as<std::string>(), std::nullopt /* this is debounce, broken */);
