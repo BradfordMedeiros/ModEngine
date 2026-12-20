@@ -11,11 +11,13 @@ buildtest: build
 modengine: build
 	@echo "making modengine debug"
 	@(cd ./build && cmake -DCMAKE_BUILD_TYPE=Debug -DADDITIONAL_SRC=$(additional_src) .. && make -j12 all)
+	@cp -L ./build/libmodengine_tcc.so ./build/runtime_libs/
 	@echo modengine output to ./build/modengine
 
 modengine_release: build
 	@echo "making modengine release"
 	@(cd ./build && cmake -DCMAKE_BUILD_TYPE=Release -DADDITIONAL_SRC=$(additional_src) .. && make -j12 all)
+	@cp -L ./build/libmodengine_tcc.so ./build/runtime_libs/
 	@echo modengine release output to ./build/modengine          
 
 LIBVPX_SO := $(shell ldconfig -p | grep -E '\blibvpx\.so\b' | awk '{print $$NF}' | head -n1)
