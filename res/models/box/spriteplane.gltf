@@ -1,0 +1,38 @@
+{
+  "asset": { "version": "2.0", "generator": "afterworld Collada migration" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [{ "mesh": 0, "name": "Plane" }],
+  "meshes": [{
+    "name": "Plane",
+    "primitives": [{
+      "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+      "material": 0,
+      "mode": 4
+    }]
+  }],
+  "materials": [{
+    "name": "Material.001",
+    "pbrMetallicRoughness": {
+      "baseColorTexture": { "index": 0 },
+      "metallicFactor": 0,
+      "roughnessFactor": 1
+    }
+  }],
+  "textures": [{ "source": 0 }],
+  "images": [{ "uri": "grid.png" }],
+  "buffers": [{
+    "byteLength": 192,
+    "uri": "data:application/octet-stream;base64,AACAPwAAgL8AAAAAAACAvwAAgD8AAAAAAACAvwAAgL8AAAAAAACAPwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAAAAAACAPwAAgD8AAAAA"
+  }],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 72 },
+    { "buffer": 0, "byteOffset": 72, "byteLength": 72 },
+    { "buffer": 0, "byteOffset": 144, "byteLength": 48 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 6, "type": "VEC3", "min": [-1, -1, 0], "max": [1, 1, 0] },
+    { "bufferView": 1, "componentType": 5126, "count": 6, "type": "VEC3" },
+    { "bufferView": 2, "componentType": 5126, "count": 6, "type": "VEC2" }
+  ]
+}

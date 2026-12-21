@@ -19,8 +19,6 @@ https://github.com/nothings/stb/blob/master/stb_image.h
 freetype from:
 https://download.savannah.gnu.org/releases/freetype/
 
-guile:
-sudo apt-get install guile-2.2-dev
 
 openal install from native package manager, should embed in cmake?
 sudo apt-get install libalut-dev
@@ -87,6 +85,12 @@ make install
 
 for curl
 sudo apt install libcurl4-openssl-dev
+sudo apt install rapidjson-dev
+sudo apt install libasound2-dev
+
+apt-get install -y git-lfs
+git lfs install
+git lfs pull
 
 
 ### CVM dependencies
